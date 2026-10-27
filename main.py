@@ -42,25 +42,23 @@ else:
             'text_muted': '#6b7280', 
             'accent': '#2dd4bf'}
 
-def nav_node(icon, label, active = False): 
+def nav_node(icon, label, active): 
     bg_class = f'bg-[{colors['bg_active']}]' if active else f'hover:bg-[{colors['bg_card']}]'
-    text_class = 'text-teal-300' if active else f'text-[{colors['text_secondary']}]'
-    icon_class = 'text-teal-400' if active else f'text-[{colors['text_secondary']}]'
+    text_class = f'text-[{colors['accent']}]' if active else f'text-[{colors['text_secondary']}]'
+    icon_class = f'text-[{colors['accent']}]' if active else f'text-[{colors['text_secondary']}]'
     
-    with ui.row().classes(f'w-full p-3 rounded-lg items-center justify-between cursor-pointer {bg_class} transition-colors'):
-        with ui.row().classes('items-center gap-4'):
+    with ui.row().classes(f'w-full p-3 mr-5 rounded-lg items-center justify-between cursor-pointer {bg_class} transition-colors'): 
+        with ui.row().classes('items-center gap-4'): 
             ui.icon(icon).classes(f'text-xl {icon_class}')
             ui.label(label).classes(f'font-medium text-sm {text_class}')
 
-def workflow_node(label, selected): 
-    with ui.row().classes('w-full items-center gap-5 py-2 cursor-pointer group'):
-        if selected: 
-            with ui.element('div').classes(f'flex items-center w-50 h-10 rounded-xl border-2 border-[{colors['text_muted']}]'): 
-                ui.html(f'<div class="w-1.5 h-1.5 ml-2 mr-4 rounded-full bg-[{colors['accent']}]"></div>')
-                ui.label(label).classes(f'text-sm text-[{colors['text_secondary']}] group-hover:text-white transition-colors')
-        else: 
-            ui.html(f'<div class="w-1.5 h-1.5 rounded-full bg-[{colors['accent']}]"></div>')
-            ui.label(label).classes(f'text-sm text-[{colors['text_secondary']}] group-hover:text-white transition-colors')
+def workflow_node(label, active): 
+    text_class = f'text-white' if active else f'text-[{colors['text_secondary']}] hover:text-white'
+    icon_class = f'bg-[{colors['accent']}]' if active else f'bg-[{colors['text_secondary']}]'
+
+    with ui.row().classes('w-full items-center gap-5 group'): 
+        ui.html(f'<div class="w-1.5 h-1.5 ml-2 rounded-full {icon_class}"></div>')
+        ui.label(label).classes(f'font-medium text-sm {text_class} cursor-pointer transition-colors')
 
 @ui.page('/main')
 def main(): 
@@ -77,15 +75,17 @@ def main():
             ui.label('/ Ver 0.1.0').classes(f'text-sm text-[{colors['text_muted']}] font-mono mt-1')
 
             ui.label('BUILD / CONFIGURE').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest mt-7 mb-1')
-            nav_node('account_tree', 'Workspace')
-            nav_node('memory', 'AI Model Selection')
-            nav_node('electrical_services', 'Custom Tools')
-            nav_node('storage', 'RAG Documents')
+            nav_node('account_tree', 'Workspace', config['current_tab'] == 0)
+            nav_node('memory', 'AI Model Selection', config['current_tab'] == 1)
+            nav_node('electrical_services', 'Custom Tools', config['current_tab'] == 2)
+            nav_node('storage', 'RAG Documents', config['current_tab'] == 3)
 
-            with ui.row().classes('items-center gap-25 justify-between mt-7 mb-1'): 
-                ui.label('RECENT WORKFLOWS').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest')
+            with ui.row().classes('items-center gap-42 justify-between mt-7 mb-1'): 
+                ui.label('WORKFLOWS').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest')
                 ui.icon('add').classes(f'text-[18px] font-bold text-[{colors['text_secondary']}] cursor-pointer hover:text-white')
 
-            for i in range(0, config['workflow_count']): 
-                workflow_node(config['workflow_names'][i], i == config['workflow_ids'].index(config['current_workflow_id']))
+            if config['current_tab'] == 0: 
+                for i in range(0, config['workflow_count']): 
+                    workflow_node(config['workflow_names'][i], i == config['workflow_ids'].index(config['current_workflow_id']))
+
 ui.run(main)
