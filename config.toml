@@ -1,2 +1,8 @@
-[QOL]
-view_mode = "dark"
+# Quality of Life
+dark_mode = true
+
+# Workflow info
+workflow_count = 1
+
+# Workflows
+workflow_names = ["Default workflow"]
