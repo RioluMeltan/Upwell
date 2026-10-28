@@ -44,7 +44,7 @@ def nav_node(icon, label, active):
     text_class = f'text-[{colors['accent']}]' if active else f'text-[{colors['text_secondary']}]'
     icon_class = f'text-[{colors['accent']}]' if active else f'text-[{colors['text_secondary']}]'
     
-    with ui.row().classes(f'w-full p-3 mr-5 rounded-lg items-center justify-between cursor-pointer {bg_class} transition-colors'): 
+    with ui.row().classes(f'w-full p-3 rounded-lg items-center justify-between cursor-pointer {bg_class} transition-colors'): 
         with ui.row().classes('items-center gap-4'): 
             ui.icon(icon).classes(f'text-xl {icon_class}')
             ui.label(label).classes(f'font-medium text-sm {text_class}')
@@ -60,44 +60,56 @@ def workflow_node(label, active):
 @ui.page('/main')
 def main(): 
 
-    ui.query('body').style(f'background-color: {colors['bg_main']}; font-family: "Verdana", sans-serif;')
+    ui.query('body').style(f'background-color: {colors["bg_main"]}; font-family: "Verdana", sans-serif; margin: 0; padding: 0; overflow: hidden;')
+    ui.query('.nicegui-content').classes('p-0 m-0 w-full h-screen overflow-hidden')
 
-    with ui.column().classes(f'w-[300px] h-screen p-2 bg-[{colors['bg_main']}] text-[{colors['text_primary']}] gap-6 border-r border-gray-800'): 
+    with ui.row().classes('w-full no-wrap overflow-hidden'): 
 
-        with ui.row().classes('items-center gap-3 w-full'): 
-            
-            with ui.element('div').classes(f'flex items-center justify-center w-10 h-10 rounded-xl border-2 border-[{colors['accent']}] text-[{colors['accent']}]'): 
-                ui.icon('filter_center_focus').classes('text-2xl')
-            ui.label('UPWELL').classes('text-2xl font-bold tracking-wide')
-            ui.label('/ Ver 0.1.0').classes(f'text-sm text-[{colors['accent']}] font-mono mt-1')
+        with ui.column().classes(f'absolute w-[300px] h-screen p-4 bg-[{colors['bg_main']}] text-[{colors['text_primary']}] gap-6 border-r border-gray-800'): 
 
-            ui.label('BUILD / CONFIGURE').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest mt-7 mb-1')
-            nav_node('account_tree', 'Workspace', config['current_tab'] == 0)
-            nav_node('memory', 'AI Model Selection', config['current_tab'] == 1)
-            nav_node('electrical_services', 'Custom Tools', config['current_tab'] == 2)
-            nav_node('storage', 'RAG Documents', config['current_tab'] == 3)
-
-            with ui.row().classes('items-center gap-40 justify-between mt-7 mb-1'): 
-                ui.label('WORKFLOWS').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest')
-                ui.icon('add').classes(f'text-[18px] font-bold text-[{colors['text_secondary']}] cursor-pointer hover:text-white')
-
-            if config['current_tab'] == 0: 
-                for i in range(0, len(config['workflow_names'])): 
-                    workflow_node(config['workflow_names'][i], i == config['workflow_ids'].index(config['current_workflow_id']))
-
-        with ui.row().classes('absolute bottom-4 items-center gap-3 w-71'): 
-
-            with ui.column().classes('w-full gap-1 mt-2 mr-5'):
-                with ui.row().classes(f'w-full items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-[{colors['bg_card']}] text-[{colors['text_secondary']}] transition-colors'):
-                    with ui.row().classes('items-center gap-3'):
-                        ui.icon('dark_mode').classes('text-xl')
-                        ui.label('Dark Mode').classes('text-sm font-medium')
-                    ui.icon('unfold_more').classes(f'text-[{colors['text_muted']}] text-sm')
+            with ui.row().classes('items-center gap-3 w-full'): 
                 
-            with ui.row().classes(f'w-full items-center bottom-0 justify-between p-2 mr-5 rounded-lg cursor-pointer hover:bg-[{colors['bg_card']}] text-[{colors['text_secondary']}] transition-colors'):
-                with ui.row().classes('items-center gap-3'):
-                    ui.icon('help_outline').classes('text-xl')
-                    ui.label('Docs & Support').classes('text-sm font-medium')
-                ui.icon('open_in_new').classes(f'text-[{colors['text_muted']}] text-sm')
+                with ui.element('div').classes(f'flex items-center justify-center w-10 h-10 rounded-xl border-2 border-[{colors['accent']}] text-[{colors['accent']}]'): 
+                    ui.icon('filter_center_focus').classes('text-2xl')
+                ui.label('UPWELL').classes('text-2xl font-bold tracking-wide')
+                ui.label('/ Ver 0.1.0').classes(f'text-sm text-[{colors['accent']}] font-mono mt-1')
+
+                ui.label('BUILD / CONFIGURE').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest mt-7 mb-1')
+                nav_node('account_tree', 'Workspace', config['current_tab'] == 0)
+                nav_node('memory', 'AI Model Selection', config['current_tab'] == 1)
+                nav_node('electrical_services', 'Custom Tools', config['current_tab'] == 2)
+                nav_node('storage', 'RAG Documents', config['current_tab'] == 3)
+
+                with ui.row().classes('items-center justify-between mt-7 mb-1'): 
+                    ui.label('WORKFLOWS').classes(f'text-[11px] font-bold mr-35 text-[{colors['text_muted']}] tracking-widest')
+                    ui.icon('add').classes(f'text-[18px] font-bold text-[{colors['text_secondary']}] cursor-pointer hover:text-white')
+
+                if config['current_tab'] == 0: 
+                    for i in range(0, len(config['workflow_names'])): 
+                        workflow_node(config['workflow_names'][i], i == config['workflow_ids'].index(config['current_workflow_id']))
+
+            with ui.row().classes('absolute bottom-3 items-center gap-3 w-71'): 
+
+                with ui.column().classes('w-full gap-1 mt-2 mr-4'):
+                    with ui.row().classes(f'w-full items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-[{colors['bg_card']}] text-[{colors['text_secondary']}] transition-colors'):
+                        with ui.row().classes('items-center gap-3'):
+                            ui.icon('dark_mode').classes('text-xl')
+                            ui.label('Dark Mode').classes('text-sm font-medium')
+                        ui.icon('unfold_more').classes(f'text-[{colors['text_muted']}] text-sm')
+                    
+                with ui.row().classes(f'w-full items-center bottom-0 justify-between p-2 mr-4 rounded-lg cursor-pointer hover:bg-[{colors['bg_card']}] text-[{colors['text_secondary']}] transition-colors'):
+                    with ui.row().classes('items-center gap-3'):
+                        ui.icon('help_outline').classes('text-xl')
+                        ui.label('Docs & Support').classes('text-sm font-medium')
+                    ui.icon('open_in_new').classes(f'text-[{colors['text_muted']}] text-sm')
+
+        with ui.column().classes(f'w-full h-screen mt-3 ml-[300px] bg-[{colors['bg_main']}] text-[{colors['text_primary']}] gap-6'): 
+
+            with ui.row().classes(f'w-full h-14 px-6 bg-[{colors['bg_main']}] border-b border-gray-800 items-center'):
+                
+                with ui.row().classes('items-center mb-3 gap-2 text-sm'):
+                    ui.label('UPWELL').classes(f'text-[{colors['text_muted']}]')
+                    ui.label('/').classes(f'text-[{colors['text_muted']}]')
+                    ui.label('Workspace').classes(f'text-white font-medium')
 
 ui.run(main)
