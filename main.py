@@ -10,9 +10,6 @@ current_tab = 0
 
 # Workflow info
 current_workflow_id = 0
-workflow_count = 1
-
-# Workflows
 workflow_names = ["Default workflow"]
 workflow_ids = [0]'''
 
@@ -63,7 +60,7 @@ def workflow_node(label, active):
 @ui.page('/main')
 def main(): 
 
-    ui.query('body').style(f'background-color: {colors['bg_main']}; font-family: "Inter", sans-serif;')
+    ui.query('body').style(f'background-color: {colors['bg_main']}; font-family: "Verdana", sans-serif;')
 
     with ui.column().classes(f'w-[300px] h-screen p-2 bg-[{colors['bg_main']}] text-[{colors['text_primary']}] gap-6 border-r border-gray-800'): 
 
@@ -72,7 +69,7 @@ def main():
             with ui.element('div').classes(f'flex items-center justify-center w-10 h-10 rounded-xl border-2 border-[{colors['accent']}] text-[{colors['accent']}]'): 
                 ui.icon('filter_center_focus').classes('text-2xl')
             ui.label('UPWELL').classes('text-2xl font-bold tracking-wide')
-            ui.label('/ Ver 0.1.0').classes(f'text-sm text-[{colors['text_muted']}] font-mono mt-1')
+            ui.label('/ Ver 0.1.0').classes(f'text-sm text-[{colors['accent']}] font-mono mt-1')
 
             ui.label('BUILD / CONFIGURE').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest mt-7 mb-1')
             nav_node('account_tree', 'Workspace', config['current_tab'] == 0)
@@ -80,12 +77,27 @@ def main():
             nav_node('electrical_services', 'Custom Tools', config['current_tab'] == 2)
             nav_node('storage', 'RAG Documents', config['current_tab'] == 3)
 
-            with ui.row().classes('items-center gap-42 justify-between mt-7 mb-1'): 
+            with ui.row().classes('items-center gap-40 justify-between mt-7 mb-1'): 
                 ui.label('WORKFLOWS').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest')
                 ui.icon('add').classes(f'text-[18px] font-bold text-[{colors['text_secondary']}] cursor-pointer hover:text-white')
 
             if config['current_tab'] == 0: 
-                for i in range(0, config['workflow_count']): 
+                for i in range(0, len(config['workflow_names'])): 
                     workflow_node(config['workflow_names'][i], i == config['workflow_ids'].index(config['current_workflow_id']))
+
+        with ui.row().classes('absolute bottom-4 items-center gap-3 w-71'): 
+
+            with ui.column().classes('w-full gap-1 mt-2 mr-5'):
+                with ui.row().classes(f'w-full items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-[{colors['bg_card']}] text-[{colors['text_secondary']}] transition-colors'):
+                    with ui.row().classes('items-center gap-3'):
+                        ui.icon('dark_mode').classes('text-xl')
+                        ui.label('Dark Mode').classes('text-sm font-medium')
+                    ui.icon('unfold_more').classes(f'text-[{colors['text_muted']}] text-sm')
+                
+            with ui.row().classes(f'w-full items-center bottom-0 justify-between p-2 mr-5 rounded-lg cursor-pointer hover:bg-[{colors['bg_card']}] text-[{colors['text_secondary']}] transition-colors'):
+                with ui.row().classes('items-center gap-3'):
+                    ui.icon('help_outline').classes('text-xl')
+                    ui.label('Docs & Support').classes('text-sm font-medium')
+                ui.icon('open_in_new').classes(f'text-[{colors['text_muted']}] text-sm')
 
 ui.run(main)
