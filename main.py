@@ -76,8 +76,8 @@ def main():
 
                 ui.label('BUILD / CONFIGURE').classes(f'text-[11px] font-bold text-[{colors['text_muted']}] tracking-widest mt-7 mb-1')
                 nav_node('account_tree', 'Workspace', config['current_tab'] == 0)
-                nav_node('memory', 'AI Model Selection', config['current_tab'] == 1)
-                nav_node('electrical_services', 'Custom Tools', config['current_tab'] == 2)
+                nav_node('memory', 'Model Selection', config['current_tab'] == 1)
+                nav_node('electrical_services', 'Custom MCP', config['current_tab'] == 2)
                 nav_node('storage', 'RAG Documents', config['current_tab'] == 3)
 
                 with ui.row().classes('items-center justify-between mt-7 mb-1'): 
@@ -110,6 +110,15 @@ def main():
                 with ui.row().classes('items-center mb-3 gap-2 text-sm'):
                     ui.label('UPWELL').classes(f'text-[{colors['text_muted']}]')
                     ui.label('/').classes(f'text-[{colors['text_muted']}]')
-                    ui.label('Workspace').classes(f'text-white font-medium')
+
+                    match config['current_tab']: 
+                        case 0: 
+                            ui.label('Workspace').classes(f'text-white font-medium')
+                        case 1: 
+                            ui.label('Model Selection').classes(f'text-white font-medium')
+                        case 2: 
+                            ui.label('Custom MCP').classes(f'text-white font-medium')
+                        case 3: 
+                            ui.label('RAG Documents').classes(f'text-white font-medium')
 
 ui.run(main)
