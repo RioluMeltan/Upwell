@@ -1,4 +1,4 @@
-import os, tomllib
+import os, tomllib, typing
 from nicegui import ui
 
 default_config = '''# About
@@ -12,6 +12,39 @@ current_tab = 0
 current_workflow_id = 0
 workflow_names = ["Default workflow"]
 workflow_ids = [0]'''
+
+class exec_node(): 
+
+    def __init__(self, name = 'John', desc = 'You are an executive.', model = ('ollama', 'no_key_provided'), up_nodes = [], down_nodes = [], llm = None): 
+        self.name = name 
+        self.desc = desc
+        self.model = model
+        self.up_nodes = up_nodes
+        self.down_nodes = down_nodes
+        self.llm = llm
+        self.tools = 'exec'
+
+class worker_node(): 
+
+    def __init__(self, name = 'James', desc = 'You are a worker.', model = ('ollama', 'no_key_provided'), up_nodes = [], down_nodes = [], llm = None): 
+            self.name = name 
+            self.desc = desc
+            self.model = model
+            self.up_nodes = up_nodes
+            self.down_nodes = down_nodes
+            self.llm = llm
+            self.tools = 'work'
+    
+class reporter_node(): 
+
+    def __init__(self, name = 'Jim', desc = 'You are a reporter.', model = ('ollama', 'no_key_provided'), up_nodes = [], down_nodes = [], llm = None): 
+        self.name = name 
+        self.desc = desc
+        self.model = model
+        self.up_nodes = up_nodes
+        self.down_nodes = down_nodes
+        self.llm = llm
+        self.tools = 'report'
 
 if not os.path.exists('config.toml'): 
     with open('config.toml', 'w') as conf: 
@@ -103,9 +136,9 @@ def main():
                         ui.label('Docs & Support').classes('text-sm font-medium')
                     ui.icon('open_in_new').classes(f'text-[{colors['text_muted']}] text-sm')
 
-        with ui.column().classes(f'w-full h-screen mt-3 ml-[300px] bg-[{colors['bg_main']}] text-[{colors['text_primary']}] gap-6'): 
+        with ui.column().classes(f'w-full h-screen mt-6 ml-[300px] bg-[{colors['bg_main']}] text-[{colors['text_primary']}] gap-6'): 
 
-            with ui.row().classes(f'w-full h-14 px-6 bg-[{colors['bg_main']}] border-b border-gray-800 items-center'):
+            with ui.row().classes(f'w-full h-11 px-6 bg-[{colors['bg_main']}] border-b border-gray-800 items-center'):
                 
                 with ui.row().classes('items-center mb-3 gap-2 text-sm'):
                     ui.label('UPWELL').classes(f'text-[{colors['text_muted']}]')
@@ -120,5 +153,39 @@ def main():
                             ui.label('Custom MCP').classes(f'text-white font-medium')
                         case 3: 
                             ui.label('RAG Documents').classes(f'text-white font-medium')
+
+                with ui.column().classes('w-full mx-auto p-5 gap-6'): 
+        
+                    with ui.row().classes('w-full justify-between items-end'): 
+
+                        with ui.column().classes('gap-1'): 
+                            ui.label('Orchestration Workspace').classes('text-3xl font-bold text-white')
+                            ui.label('Build the structure and execute your trading strategy here.').classes(f'text-sm text-[{colors['text_secondary']}]')
+                        
+                        with ui.row().classes('gap-3'): 
+                            
+                            with ui.button('Share', icon = 'share').props('flat').classes(f'bg-[{colors['bg_card']}] text-white border border-gray-800 rounded-md text-sm px-4'):
+                                pass
+
+                            with ui.button('Run workflow', icon = 'play_arrow').classes(f'bg-[{colors['accent']}] text-black font-semibold rounded-md text-sm px-4'): 
+                                pass
+
+                    with ui.row().classes(f'w-full justify-between items-center border-b border-gray-800 pb-2 mt-2'): 
+
+                        with ui.row().classes('gap-6 items-center'): 
+                            with ui.row().classes('items-center gap-2 cursor-pointer text-white'): 
+                                ui.icon('hub').classes('text-lg')
+                                ui.label('Canvas').classes('font-medium text-sm')
+                            ui.label('Run history').classes(f'text-sm text-[{colors['text_muted']}] cursor-pointer hover:text-white')
+                        
+                        with ui.row().classes('items-center gap-4 text-sm'):
+
+                            ui.label('x nodes / x layers').classes(f'text-[{colors['text_muted']}] text-xs') # add node logic
+
+                            with ui.button('Add node', icon = 'add').props('flat').classes(f'text-white border border-[{colors['accent']}] rounded-lg px-3 py-1 text-xs'):
+                                pass
+
+                            with ui.button('Add layer', icon = 'add').props('flat').classes(f'text-white border border-[{colors['accent']}] rounded-lg px-3 py-1 text-xs'):
+                                pass
 
 ui.run(main)
