@@ -1,4 +1,4 @@
-import os, tomllib, typing
+import os, tomllib, typing, langchain_core.messages, langchain_ollama, langchain_openai
 from nicegui import ui
 
 default_config = '''# About
@@ -7,6 +7,11 @@ version = "1.0.0"
 # General
 dark_mode = true
 current_tab = 0
+
+# Model info
+provider = "ollama"
+model = "qwen3:8b"
+api_key = ""
 
 # Workflow info
 current_workflow_id = 0
@@ -27,13 +32,13 @@ class exec_node():
 class worker_node(): 
 
     def __init__(self, name = 'James', desc = 'You are a worker.', model = ('ollama', 'no_key_provided'), up_nodes = [], down_nodes = [], llm = None): 
-            self.name = name 
-            self.desc = desc
-            self.model = model
-            self.up_nodes = up_nodes
-            self.down_nodes = down_nodes
-            self.llm = llm
-            self.tools = 'work'
+        self.name = name 
+        self.desc = desc
+        self.model = model
+        self.up_nodes = up_nodes
+        self.down_nodes = down_nodes
+        self.llm = llm
+        self.tools = 'work'
     
 class reporter_node(): 
 
@@ -54,6 +59,12 @@ else:
     with open('config.toml', 'rb') as conf: 
         config = tomllib.load(conf)
 conf.close()
+
+match config['model']: 
+    case 'ollama': 
+        llm = langchain_ollama.ChatOllama(config['model'])
+    case 'openai': 
+        llm = langchain_openai.ChatOpenAI(config['model'])
 
 if config['dark_mode']: 
     colors = {'bg_main': '#0b1016', 
@@ -89,6 +100,16 @@ def workflow_node(label, active):
     with ui.row().classes('w-full items-center gap-5 group'): 
         ui.html(f'<div class="w-1.5 h-1.5 ml-2 rounded-full {icon_class}"></div>')
         ui.label(label).classes(f'font-medium text-sm {text_class} cursor-pointer transition-colors')
+
+async def invoke_tools(model, message, tools) -> str: 
+
+    response = llm.ainvoke(message)
+
+    if not response.tool_calls: 
+        return response.content
+
+    for tool_call in response.tool_calls: 
+        tool_result = await tools[tool_call['name']].ainvoke(tool_call['args'])
 
 @ui.page('/main')
 def main(): 
