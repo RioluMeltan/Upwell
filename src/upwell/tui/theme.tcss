@@ -73,7 +73,7 @@ Footer {
     color: #8a93a6;
 }
 
-DataTable {
+DataTable, DoorTable {
     height: 1fr;
 }
 
@@ -92,33 +92,107 @@ DataTable {
 }
 
 #config-table {
+    height: 8;
+}
+
+#config-tabs {
     height: 1fr;
 }
 
-#model-form {
-    height: 10;
-    border-top: solid #2f3542;
+#config-tabs TabPane {
+    height: 1fr;
+}
+
+#model-form, #costs-form, #keys-form, #sources-view {
+    height: 1fr;
     padding: 1;
 }
 
-#model-form Horizontal {
+#model-form Horizontal, #costs-form Horizontal, #keys-form Horizontal {
     height: 3;
 }
 
-#model-form Select {
+#model-form Select, #keys-form Select {
     width: 30;
 }
 
-#model-form Input {
+#model-form Input, #costs-form Input, #keys-form Input {
     width: 1fr;
 }
 
-#model-title {
+.field-label {
+    width: 16;
+    height: 3;
+    content-align: left middle;
+    color: #8a93a6;
+}
+
+#model-title, #costs-title, #keys-title, #sources-title {
     height: 1;
     color: #e0a458;
 }
 
-#model-status {
+#model-status, #keys-status, #costs-status {
     height: 1;
     color: #8a93a6;
+}
+
+#flows-message {
+    height: 1;
+    color: #8a93a6;
+}
+
+CommandPalette, CommandLineScreen, InspectorScreen, SweepActionScreen {
+    align: center middle;
+    background: #000000 60%;
+}
+
+#palette-box, #cmdline-box, #inspector-box, #sweep-modal {
+    width: 80%;
+    max-width: 100;
+    background: #11151b;
+    border: round #2f3542;
+    padding: 1;
+}
+
+#palette-box {
+    height: auto;
+}
+
+#palette-options {
+    height: 14;
+}
+
+#cmdline-box {
+    height: auto;
+}
+
+#inspector-box, #sweep-modal {
+    height: 80%;
+}
+
+#inspector-scroll, #sweep-scroll {
+    height: 1fr;
+}
+
+#inspector-body, #sweep-body {
+    width: 1fr;
+}
+
+#palette-title, #cmdline-title, #inspector-title, #sweep-title {
+    height: 1;
+    color: #e0a458;
+}
+
+#inspector-hint, #sweep-hint {
+    height: 1;
+    color: #8a93a6;
+}
+
+#sweep-actions {
+    height: 3;
+}
+
+#sweep-actions Button {
+    margin-right: 1;
 }

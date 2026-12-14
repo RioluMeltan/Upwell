@@ -1,13 +1,15 @@
-"""The phase-1 Textual app: plate, strips, 2×2 grid, Backtest, Runs, Config."""
+"""The Textual app: plate, strips, workspaces, live agents and modals."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 from textual.app import App, ComposeResult
+from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical
 from textual.widgets import (
     ContentSwitcher,
@@ -17,6 +19,8 @@ from textual.widgets import (
     RichLog,
     Sparkline,
     Static,
+    TabbedContent,
+    TabPane,
 )
 
 from upwell.agent.graph import Agent
@@ -31,9 +35,36 @@ from upwell.domain.core.ledger import Ledger
 from upwell.domain.core.tables import read_table_rows
 from upwell.mcp.toolbox import Toolbox
 
-from .widgets import AgentTile, ModelForm, Plate, StatusStrip, TileState
+from .screens import (
+    CommandLineScreen,
+    CommandPalette,
+    InspectorScreen,
+    SweepActionScreen,
+)
+from .widgets import (
+    AgentTile,
+    CostsForm,
+    KeysForm,
+    ModelForm,
+    Plate,
+    SourcesView,
+    StatusStrip,
+    TileState,
+)
 
 _PERCENT = {"cagr", "max_dd", "cost_drag_ann", "vol_ann", "total_return"}
+
+_WORKSPACES: dict[str, tuple[str, str]] = {
+    "1": ("research", "Research"),
+    "2": ("grid", "Grid"),
+    "3": ("backtest", "Backtest"),
+    "4": ("sweep", "Sweep"),
+    "5": ("models", "Models"),
+    "6": ("runs", "Runs"),
+    "7": ("config", "Config"),
+    "9": ("stats", "Stats"),
+    "0": ("flows", "Flows"),
+}
 
 
 def _fmt(metric: str, value: Any) -> str:
@@ -46,6 +77,26 @@ def _fmt(metric: str, value: Any) -> str:
     return str(value)
 
 
+def _parse_value(raw: str, current: object) -> object:
+    """Mirror ``upwell.cli._parse_value`` for the in-app command line."""
+    if isinstance(current, bool):
+        return raw.strip().lower() in {"1", "true", "yes", "on"}
+    if isinstance(current, int) and not isinstance(current, bool):
+        return int(raw)
+    if isinstance(current, float):
+        return float(raw)
+    if isinstance(current, list):
+        return json.loads(raw)
+    return raw
+
+
+class DoorTable(DataTable):
+    """A table whose Enter opens the inspector/sweep door instead of selecting a cell."""
+
+    def action_select_cursor(self) -> None:
+        self.app.action_inspect_selected()
+
+
 class GridView(Vertical):
     def compose(self) -> ComposeResult:
         yield RichLog(id="transcript", markup=True)
@@ -56,7 +107,7 @@ class BacktestView(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("no backtest yet — run `upwell demo`", id="bt-title")
         yield Sparkline([0.0], id="bt-spark")
-        yield DataTable(id="bt-metrics")
+        yield DoorTable(id="bt-metrics")
 
 
 class RunsView(Vertical):
@@ -80,29 +131,56 @@ class ResearchView(Vertical):
 class SweepView(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("sweep — trials, deflated winner", id="view-title")
-        yield DataTable(id="sweep-table")
+        yield DoorTable(id="sweep-table")
+
+
+class StatsView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("stats — ledger totals", id="view-title")
+        yield DataTable(id="stats-table")
+
+
+class FlowsView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("flows — committed decision traces", id="view-title")
+        yield Static("", id="flows-message")
+        yield DataTable(id="flows-table")
 
 
 class ConfigView(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("config — every value names its winning layer", id="view-title")
         yield DataTable(id="config-table")
-        yield ModelForm(id="model-form")
+        with TabbedContent(id="config-tabs"):
+            with TabPane("Models", id="tab-models"):
+                yield ModelForm(id="model-form")
+            with TabPane("Costs", id="tab-costs"):
+                yield CostsForm(id="costs-form")
+            with TabPane("Keys", id="tab-keys"):
+                yield KeysForm(id="keys-form")
+            with TabPane("Sources", id="tab-sources"):
+                yield SourcesView(id="sources-view")
 
 
 class UpwellApp(App[None]):
     CSS_PATH = "theme.tcss"
     TITLE = "upwell"
+    AUTO_FOCUS = None
     BINDINGS = [
-        ("1", "show_research", "research"),
-        ("2", "show_grid", "grid"),
-        ("3", "show_backtest", "backtest"),
-        ("4", "show_sweep", "sweep"),
-        ("5", "show_models", "models"),
-        ("6", "show_runs", "runs"),
-        ("7", "show_config", "config"),
-        ("escape", "show_grid", "back"),
-        ("q", "quit", "quit"),
+        Binding("1", "show_research", "research"),
+        Binding("2", "show_grid", "grid"),
+        Binding("3", "show_backtest", "backtest"),
+        Binding("4", "show_sweep", "sweep"),
+        Binding("5", "show_models", "models"),
+        Binding("6", "show_runs", "runs"),
+        Binding("7", "show_config", "config"),
+        Binding("9", "show_stats", "stats"),
+        Binding("0", "show_flows", "flows"),
+        Binding("ctrl+k", "command_palette", "palette"),
+        Binding("colon", "command_line", "command", show=False),
+        Binding("enter", "inspect_selected", "inspect", show=False),
+        Binding("escape", "show_grid", "back"),
+        Binding("q", "quit", "quit"),
     ]
 
     def __init__(
@@ -118,8 +196,11 @@ class UpwellApp(App[None]):
         self.ledger = Ledger(self.root)
         self._model_factory = model_factory
         self._agent_running = False
+        self._pending_prompts: list[str] = []
         self._live_states: dict[str, TileState] = {}
         self._live_run_id: str | None = None
+        self._sweep_rows: list[dict[str, Any]] = []
+        self.selected_params: dict[str, Any] | None = None
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="frame"):
@@ -134,22 +215,36 @@ class UpwellApp(App[None]):
                     yield ModelsView(id="models")
                     yield RunsView(id="runs")
                     yield ConfigView(id="config")
+                    yield StatsView(id="stats")
+                    yield FlowsView(id="flows")
                 yield Input(placeholder="> ask upwell…   (Tab to focus)", id="prompt")
                 yield Footer()
 
     def on_mount(self) -> None:
-        self._populate_config()
+        self.refresh_config()
         self._populate_runs()
         self._populate_backtest()
         self._populate_sweep()
         self._populate_models()
         self._populate_research()
+        self._populate_stats()
+        self._populate_flows()
+        self._populate_sources()
         self._populate_tiles()
+
+    # -- workspaces and config ---------------------------------------------
 
     def _show(self, name: str) -> None:
         self.query_one("#switcher", ContentSwitcher).current = name
         # Leaving focus inside a hidden workspace traps keystrokes in that form.
         self.screen.set_focus(None)
+
+    def _show_workspace(self, key: str) -> None:
+        target = _WORKSPACES.get(key)
+        if target is None:
+            self._write_transcript(f"[red]unknown workspace:[/] {key}")
+            return
+        self._show(target[0])
 
     def action_show_grid(self) -> None:
         self._show("grid")
@@ -172,16 +267,127 @@ class UpwellApp(App[None]):
     def action_show_config(self) -> None:
         self._show("config")
 
+    def action_show_stats(self) -> None:
+        self._show("stats")
+
+    def action_show_flows(self) -> None:
+        self._show("flows")
+
+    def refresh_config(self) -> None:
+        self._populate_config()
+
+    def reload_config(self) -> None:
+        self.config = Config.load(self.root)
+        self.refresh_config()
+        self._populate_sources()
+        self._write_transcript("[dim]config reloaded from upwell.toml[/]")
+
+    def refresh_workspaces(self) -> None:
+        self.refresh_config()
+        self._populate_runs()
+        self._populate_backtest()
+        self._populate_sweep()
+        self._populate_models()
+        self._populate_research()
+        self._populate_stats()
+        self._populate_flows()
+        self._populate_sources()
+
+    # -- command palette and command line ----------------------------------
+
+    def palette_commands(self) -> list[tuple[str, str]]:
+        commands = [
+            (f"workspace-{key}", f"Switch to {label} ({key})")
+            for key, (_, label) in _WORKSPACES.items()
+        ]
+        commands.extend(
+            [
+                ("demo-message", "Run demo message"),
+                ("reload-config", "Reload config from upwell.toml"),
+                ("refresh", "Refresh workspaces"),
+            ]
+        )
+        return commands
+
+    def action_command_palette(self) -> None:
+        if len(self.screen_stack) > 1:
+            return
+        self.push_screen(CommandPalette(self.palette_commands()))
+
+    def action_command_line(self) -> None:
+        if len(self.screen_stack) > 1:
+            return
+        self.push_screen(CommandLineScreen())
+
+    def run_palette_command(self, command_id: str) -> None:
+        if command_id.startswith("workspace-"):
+            self._show_workspace(command_id.split("-", 1)[1])
+            return
+        if command_id == "demo-message":
+            self._write_transcript(
+                "[#e0a458]demo[/] run `upwell demo` to seed offline backtests; "
+                "Backtest, Sweep and Stats update from the ledger"
+            )
+            return
+        if command_id == "reload-config":
+            self.reload_config()
+            return
+        if command_id == "refresh":
+            self.refresh_workspaces()
+            self._write_transcript("[dim]workspaces refreshed[/]")
+            return
+        self._write_transcript(f"[red]unknown palette command:[/] {command_id}")
+
+    def run_command_line(self, text: str) -> None:
+        command = text.strip()
+        if command.startswith(":"):
+            command = command[1:].strip()
+        if not command:
+            return
+        if command in _WORKSPACES:
+            self._show_workspace(command)
+            return
+        parts = command.split()
+        if parts[:2] == ["config", "set"]:
+            if len(parts) < 4:
+                self._write_transcript("[red]usage:[/] config set <key> <value>")
+                return
+            key = parts[2]
+            raw = " ".join(parts[3:])
+            try:
+                current = self.config.get(key)
+                parsed = _parse_value(raw, current)
+                updated = self.config.with_value(key, parsed)
+                path = updated.save(self.root)
+            except (UpwellError, ValueError, OSError) as exc:
+                self._write_transcript(f"[red]config set failed:[/] {exc}")
+                return
+            self.config = updated
+            self.refresh_config()
+            self._write_transcript(f"[#e0a458]saved[/] {key} = {parsed!r} → {path.name}")
+            return
+        if command in {"config reload", "reload", "reload config"}:
+            self.reload_config()
+            return
+        self._write_transcript(f"[red]unknown command:[/] {command}")
+
+    # -- prompt / live agent worker ----------------------------------------
+
     def on_input_submitted(self, event: Input.Submitted) -> None:
         text = event.value.strip()
         event.input.value = ""
         if not text:
             return
-        transcript = self.query_one("#transcript", RichLog)
+        transcript = self._transcript()
         transcript.write(f"[#e0a458]▸ you[/] {text}")
         if self._agent_running:
-            transcript.write("[dim]an agent run is already in flight[/]")
+            self._pending_prompts.append(text)
+            transcript.write(f"[dim]queued — {len(self._pending_prompts)} waiting[/]")
             return
+        self._dispatch_prompt(text)
+
+    def _dispatch_prompt(self, text: str) -> None:
+        transcript = self._transcript()
         try:
             if self._model_factory is not None:
                 model = self._model_factory(self.config)
@@ -196,17 +402,15 @@ class UpwellApp(App[None]):
                 model = build_model(self.config)
         except UpwellError as exc:
             transcript.write(f"[red]model not ready:[/] {exc}")
+            self._start_next_prompt()
             return
         self._agent_running = True
         transcript.write("[dim]delegating…[/]")
         self.run_worker(
             partial(self._agent_work, text, model),
             thread=True,
-            exclusive=True,
             name="agent",
         )
-
-    # -- live agent worker (thread) ---------------------------------------
 
     def _agent_work(self, prompt: str, model: Any) -> None:
         try:
@@ -229,6 +433,50 @@ class UpwellApp(App[None]):
         finally:
             self.call_from_thread(self._agent_idle)
 
+    def _start_next_prompt(self) -> None:
+        if self._pending_prompts and not self._agent_running:
+            text = self._pending_prompts.pop(0)
+            self._dispatch_prompt(text)
+
+    def _agent_idle(self) -> None:
+        self._agent_running = False
+        self._start_next_prompt()
+
+    # -- modal actions ------------------------------------------------------
+
+    def action_inspect_selected(self) -> None:
+        if len(self.screen_stack) > 1:
+            return
+        current = self.query_one("#switcher", ContentSwitcher).current
+        if current == "backtest":
+            self.push_screen(InspectorScreen(self._latest_result_details()))
+        elif current == "sweep":
+            self.push_screen(SweepActionScreen(self._sweep_row_at_cursor()))
+
+    def _sweep_row_at_cursor(self) -> dict[str, Any] | None:
+        if not self._sweep_rows:
+            return None
+        table = self.query_one("#sweep-table", DataTable)
+        index = getattr(table, "cursor_row", 0)
+        if not isinstance(index, int) or index < 0 or index >= len(self._sweep_rows):
+            index = 0
+        return self._sweep_rows[index]
+
+    def use_sweep_params(self, row: dict[str, Any]) -> None:
+        raw = row.get("params")
+        if isinstance(raw, str):
+            try:
+                parsed: Any = json.loads(raw)
+            except json.JSONDecodeError:
+                parsed = raw
+        else:
+            parsed = raw
+        self.selected_params = parsed if isinstance(parsed, dict) else {"params": parsed}
+        self._write_transcript(
+            f"[#e0a458]sweep[/] trial {row.get('trial')} params selected: "
+            f"{json.dumps(self.selected_params, sort_keys=True, default=str)}"
+        )
+
     def _begin_live_run(self, run_id: str) -> None:
         self._live_run_id = run_id
         self._live_states = {}
@@ -237,7 +485,7 @@ class UpwellApp(App[None]):
             tile.update_state(TileState())
 
     def _on_live_event(self, event: RunEvent) -> None:
-        transcript = self.query_one("#transcript", RichLog)
+        transcript = self._transcript()
         if event.kind in {"token", "node.start", "node.end", "merge", "error"}:
             transcript.write(_event_line(event))
         if event.agent_id and event.agent_id != "principal":
@@ -264,7 +512,7 @@ class UpwellApp(App[None]):
         )
 
     def _agent_finished(self, result: dict[str, Any]) -> None:
-        transcript = self.query_one("#transcript", RichLog)
+        transcript = self._transcript()
         transcript.write(
             f"[#e0a458]✓ run {result.get('run_id')}[/] · {len(result.get('results', []))} worker(s)"
         )
@@ -272,24 +520,38 @@ class UpwellApp(App[None]):
         self._populate_backtest()
         self._populate_sweep()
         self._populate_models()
+        self._populate_stats()
+        self._populate_flows()
 
     def _agent_failed(self, message: str) -> None:
-        self.query_one("#transcript", RichLog).write(f"[red]agent failed:[/] {message}")
-
-    def _agent_idle(self) -> None:
-        self._agent_running = False
+        self._transcript().write(f"[red]agent failed:[/] {message}")
 
     # -- data --------------------------------------------------------------
 
+    def _transcript(self) -> RichLog:
+        return self.query_one("#transcript", RichLog)
+
+    def _write_transcript(self, text: str) -> None:
+        self._transcript().write(text)
+
     def _populate_config(self) -> None:
         table = self.query_one("#config-table", DataTable)
+        table.clear(columns=True)
         table.add_columns("key", "value", "source")
         for key in self.config.as_dict():
             explained = self.config.explain(key)
             table.add_row(key, str(explained["value"]), explained["source"])
 
+    def _populate_sources(self) -> None:
+        try:
+            sources = Toolbox(self.root).sources()
+        except Exception:
+            sources = []
+        self.query_one(SourcesView).set_sources(sources)
+
     def _populate_runs(self) -> None:
         table = self.query_one("#runs-table", DataTable)
+        table.clear(columns=True)
         table.add_columns("run", "status", "task", "finished", "calls")
         for run in self.ledger.list()[-20:]:
             table.add_row(
@@ -300,17 +562,34 @@ class UpwellApp(App[None]):
                 str(run.calls),
             )
 
-    def _latest_result(self) -> tuple[str, dict[str, Any]] | None:
+    def _latest_result_details(self) -> dict[str, Any] | None:
         for run in reversed(self.ledger.list()):
             if run.status != "ok":
                 continue
             store = ArtifactStore(run.run_id, self.root)
             for artifact in reversed(store.list()):
                 if Path(artifact.path).name == "result.json":
-                    return run.run_id, store.read_json(artifact.id)
+                    result = store.read_json(artifact.id)
+                    return {
+                        "run_id": run.run_id,
+                        "artifact_id": artifact.id,
+                        "path": artifact.path,
+                        "sha256": artifact.sha256,
+                        "metrics": result.get("metrics", {}),
+                        "provenance": artifact.provenance.to_dict(),
+                        "result": result,
+                    }
         return None
 
+    def _latest_result(self) -> tuple[str, dict[str, Any]] | None:
+        details = self._latest_result_details()
+        if details is None:
+            return None
+        return details["run_id"], details["result"]
+
     def _populate_backtest(self) -> None:
+        table = self.query_one("#bt-metrics", DataTable)
+        table.clear(columns=True)
         found = self._latest_result()
         if found is None:
             return
@@ -321,7 +600,6 @@ class UpwellApp(App[None]):
             f"{', '.join(spec['symbols'])} · {result['strategy']['name']} · "
             f"annualisation {spec['annualisation']} · run {run_id}"
         )
-        table = self.query_one("#bt-metrics", DataTable)
         table.add_columns("metric", "value")
         for key in ("sharpe", "cagr", "vol_ann", "max_dd", "cost_drag_ann", "psr", "n_trades"):
             table.add_row(key, _fmt(key, result["metrics"].get(key)))
@@ -331,6 +609,8 @@ class UpwellApp(App[None]):
 
     def _populate_sweep(self) -> None:
         table = self.query_one("#sweep-table", DataTable)
+        table.clear(columns=True)
+        self._sweep_rows = []
         table.add_columns("trial", "params", "sharpe", "dsr", "max_dd", "cost_drag")
         for run in reversed(self.ledger.list()):
             if run.status != "ok":
@@ -340,6 +620,7 @@ class UpwellApp(App[None]):
                 if Path(artifact.path).name != "sweep_trials.parquet":
                     continue
                 for row in read_table_rows(store, artifact)[:20]:
+                    self._sweep_rows.append(dict(row))
                     table.add_row(
                         str(row.get("trial")),
                         str(row.get("params")),
@@ -352,6 +633,7 @@ class UpwellApp(App[None]):
 
     def _populate_models(self) -> None:
         table = self.query_one("#models-table", DataTable)
+        table.clear(columns=True)
         table.add_columns("model_id", "estimator", "target", "features", "ic", "mse", "train")
         for run in reversed(self.ledger.list()):
             if run.status != "ok":
@@ -378,6 +660,7 @@ class UpwellApp(App[None]):
 
     def _populate_research(self) -> None:
         table = self.query_one("#research-table", DataTable)
+        table.clear(columns=True)
         for run in reversed(self.ledger.list()):
             if run.status != "ok":
                 continue
@@ -408,6 +691,50 @@ class UpwellApp(App[None]):
                         )
                 return
 
+    def _populate_stats(self) -> None:
+        table = self.query_one("#stats-table", DataTable)
+        table.clear(columns=True)
+        table.add_columns("metric", "value")
+        runs = self.ledger.list()
+        tokens = sum(
+            int((run.tokens or {}).get("in", 0) or 0) + int((run.tokens or {}).get("out", 0) or 0)
+            for run in runs
+        )
+        spend = sum(float(run.spend_usd or 0.0) for run in runs)
+        rows = [
+            ("runs", str(len(runs))),
+            ("artifacts", str(sum(len(run.artifacts) for run in runs))),
+            ("calls", str(sum(int(run.calls or 0) for run in runs))),
+            ("spend", f"${spend:.4f}"),
+            ("tokens", f"{tokens:,}"),
+        ]
+        for label, value in rows:
+            table.add_row(label, value)
+
+    def _populate_flows(self) -> None:
+        table = self.query_one("#flows-table", DataTable)
+        message = self.query_one("#flows-message", Static)
+        table.clear(columns=True)
+        table.add_columns("flow", "path", "bytes")
+        flows_dir = self.root / "flows"
+        files = (
+            sorted(flows_dir.glob("*.json"), key=lambda path: path.name.lower())
+            if flows_dir.is_dir()
+            else []
+        )
+        if not files:
+            message.update("no flows committed — add JSON decision traces under flows/")
+            table.display = False
+            return
+        message.update(f"{len(files)} flow file(s) under flows/")
+        table.display = True
+        for path in files:
+            table.add_row(
+                path.stem,
+                path.relative_to(self.root).as_posix(),
+                str(path.stat().st_size),
+            )
+
     def _populate_tiles(self) -> None:
         runs = [run for run in self.ledger.list() if run.status == "ok"]
         tiles = list(self.query(AgentTile))
@@ -418,7 +745,7 @@ class UpwellApp(App[None]):
         run = runs[-1]
         events = EventStream(run.run_id, root=self.root).events()
         states: dict[str, TileState] = {}
-        transcript = self.query_one("#transcript", RichLog)
+        transcript = self._transcript()
         for event in events:
             if event.agent_id and event.agent_id != "principal":
                 state = states.setdefault(
