@@ -56,6 +56,9 @@ def test_grid_puts_tiles_first_with_a_separator_then_transcript(tmp_path) -> Non
 
     async def scenario() -> None:
         async with app.run_test(size=(120, 50)) as pilot:
+            assert app.theme == "upwell"
+            assert app.current_theme.accent == "#8cc5e3"
+            assert app.current_theme.variables["footer-key-foreground"] == "#8cc5e3"
             grid = app.query_one("#grid")
             assert [child.id for child in grid.children] == [
                 "tiles",

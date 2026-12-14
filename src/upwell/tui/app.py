@@ -11,6 +11,7 @@ from typing import Any
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical
+from textual.theme import Theme
 from textual.widgets import (
     ContentSwitcher,
     DataTable,
@@ -53,6 +54,33 @@ from .widgets import (
 )
 
 _PERCENT = {"cagr", "max_dd", "cost_drag_ann", "vol_ann", "total_return"}
+
+UPWELL_THEME = Theme(
+    name="upwell",
+    primary="#3594cc",
+    secondary="#2066a8",
+    accent="#8cc5e3",
+    foreground="#d8d4c8",
+    background="#0b0d10",
+    surface="#11151b",
+    panel="#11151b",
+    success="#7fb58c",
+    warning="#c9a227",
+    error="#c74e4e",
+    dark=True,
+    variables={
+        "footer-key-foreground": "#8cc5e3",
+        "footer-key-background": "#11151b",
+        "footer-description-foreground": "#8a93a6",
+        "footer-description-background": "#11151b",
+        "footer-foreground": "#8a93a6",
+        "footer-background": "#11151b",
+        "block-cursor-background": "#3594cc",
+        "block-cursor-foreground": "#0b0d10",
+        "input-selection-background": "#2066a8",
+        "input-selection-foreground": "#d8d4c8",
+    },
+)
 
 _WORKSPACES: dict[str, tuple[str, str]] = {
     "1": ("research", "Research"),
@@ -205,6 +233,8 @@ class UpwellApp(App[None]):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
+        self.register_theme(UPWELL_THEME)
+        self.theme = "upwell"
         self.root = Path(root)
         self.config = Config.load(self.root)
         self.ledger = Ledger(self.root)
