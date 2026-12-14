@@ -26,11 +26,13 @@
 /README.md
 
 # ── runtime output — results are never committed ────────────────────────────
-data/
-runs/
-models/
-scratch/
-flows/runtime/
+# Root-anchored: `data/` would also match src/upwell/domain/data/ and drop the
+# data layer from git and from the built wheel.
+/data/
+/runs/
+/models/
+/scratch/
+/flows/runtime/
 *.parquet
 *.ubj
 

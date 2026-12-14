@@ -1,0 +1,109 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "upwell"
+version = "0.1.0"
+description = "A quant research harness for the terminal — point-in-time data, auditable results, artifacts with hashes."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "upwell contributors" }]
+keywords = ["quant", "trading", "backtesting", "research", "tui"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Financial and Insurance Industry",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Office/Business :: Financial :: Investment",
+  "Topic :: Scientific/Engineering",
+]
+
+# Core is stdlib only. Everything heavy is an extra, and imported lazily
+# at the point of use — never at module import time.
+dependencies = []
+
+[project.optional-dependencies]
+tui = ["textual>=0.80", "rich>=13.7"]
+data = ["numpy>=1.26", "pandas>=2.2", "pyarrow>=15", "httpx>=0.27"]
+sources = ["alpaca-py>=0.20", "ccxt>=4.2"]
+quant = ["scipy>=1.11", "statsmodels>=0.14"]
+engines = ["vectorbt>=0.26", "backtrader>=1.9"]
+models = ["xgboost>=2.0", "lightgbm>=4.3", "scikit-learn>=1.4"]
+forecast = ["prophet>=1.1"]
+agent = ["openai>=1.30"]
+# PEP 621 has no self-referential extras; `all` restates the matrix.
+all = [
+  "textual>=0.80", "rich>=13.7",
+  "numpy>=1.26", "pandas>=2.2", "pyarrow>=15", "httpx>=0.27",
+  "alpaca-py>=0.20", "ccxt>=4.2",
+  "scipy>=1.11", "statsmodels>=0.14",
+  "vectorbt>=0.26", "backtrader>=1.9",
+  "xgboost>=2.0", "lightgbm>=4.3", "scikit-learn>=1.4",
+  "prophet>=1.1",
+  "openai>=1.30",
+]
+
+[project.scripts]
+upwell = "upwell.cli:main"
+
+[project.entry-points."upwell.sources"]
+[project.entry-points."upwell.engines"]
+[project.entry-points."upwell.estimators"]
+
+[project.urls]
+Homepage = "https://github.com/upwell/upwell"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.2",
+  "pytest-cov>=5.0",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/upwell"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "network: requires internet access (skipped by default)",
+  "data: requires the [data] extra",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["upwell"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/upwell/domain"]
+check_untyped_defs = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+warn_return_any = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["pyarrow.*", "pandas.*", "numpy.*"]
+ignore_missing_imports = true
