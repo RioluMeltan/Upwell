@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +19,17 @@ from textual.widgets import (
     Static,
 )
 
+from upwell.agent.graph import Agent
+from upwell.agent.keys import KeyStore
+from upwell.agent.llm import ModelSettings, build_model
 from upwell.agent.stream import EventStream, RunEvent
 from upwell.config import Config
 from upwell.domain.core.artifact import ArtifactStore
+from upwell.domain.core.clock import SystemClock
+from upwell.domain.core.errors import UpwellError
 from upwell.domain.core.ledger import Ledger
 from upwell.domain.core.tables import read_table_rows
+from upwell.mcp.toolbox import Toolbox
 
 from .widgets import AgentTile, ModelForm, Plate, StatusStrip, TileState
 
@@ -97,11 +105,21 @@ class UpwellApp(App[None]):
         ("q", "quit", "quit"),
     ]
 
-    def __init__(self, root: str | Path = ".", **kwargs: Any) -> None:
+    def __init__(
+        self,
+        root: str | Path = ".",
+        *,
+        model_factory: Callable[[Config], Any] | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self.root = Path(root)
         self.config = Config.load(self.root)
         self.ledger = Ledger(self.root)
+        self._model_factory = model_factory
+        self._agent_running = False
+        self._live_states: dict[str, TileState] = {}
+        self._live_run_id: str | None = None
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="frame"):
@@ -130,6 +148,8 @@ class UpwellApp(App[None]):
 
     def _show(self, name: str) -> None:
         self.query_one("#switcher", ContentSwitcher).current = name
+        # Leaving focus inside a hidden workspace traps keystrokes in that form.
+        self.screen.set_focus(None)
 
     def action_show_grid(self) -> None:
         self._show("grid")
@@ -159,10 +179,105 @@ class UpwellApp(App[None]):
             return
         transcript = self.query_one("#transcript", RichLog)
         transcript.write(f"[#e0a458]▸ you[/] {text}")
-        transcript.write(
-            "[dim]The graph and RunEvent seam are wired; set a model key in Config "
-            "to run the agent live (phase 1b).[/]"
+        if self._agent_running:
+            transcript.write("[dim]an agent run is already in flight[/]")
+            return
+        try:
+            if self._model_factory is not None:
+                model = self._model_factory(self.config)
+            else:
+                settings = ModelSettings.from_config(self.config)
+                key = KeyStore().get(settings.provider, settings.api_key_env)
+                if settings.requires_key and not key:
+                    raise UpwellError(
+                        f"no API key for {settings.provider}; set "
+                        f"{settings.api_key_env} or add it in Config → Models"
+                    )
+                model = build_model(self.config)
+        except UpwellError as exc:
+            transcript.write(f"[red]model not ready:[/] {exc}")
+            return
+        self._agent_running = True
+        transcript.write("[dim]delegating…[/]")
+        self.run_worker(
+            partial(self._agent_work, text, model),
+            thread=True,
+            exclusive=True,
+            name="agent",
         )
+
+    # -- live agent worker (thread) ---------------------------------------
+
+    def _agent_work(self, prompt: str, model: Any) -> None:
+        try:
+            box = Toolbox(self.root)
+            run = box.open_run("tui agent")
+            self.call_from_thread(self._begin_live_run, run.run_id)
+            stream = EventStream(run.run_id, root=self.root)
+            stream.subscribe(lambda event: self.call_from_thread(self._on_live_event, event))
+            agent = Agent(
+                model,
+                box,
+                stream,
+                max_workers=int(self.config.get("agent.max_workers")),
+            )
+            result = agent.run(prompt, as_of=SystemClock().iso(), run_id=run.run_id)
+            box.finish("ok")
+            self.call_from_thread(self._agent_finished, result)
+        except Exception as exc:  # report in the transcript, never crash the TUI
+            self.call_from_thread(self._agent_failed, str(exc))
+        finally:
+            self.call_from_thread(self._agent_idle)
+
+    def _begin_live_run(self, run_id: str) -> None:
+        self._live_run_id = run_id
+        self._live_states = {}
+        self.query_one("#top-strip", StatusStrip).set_state(run_id=run_id, agents=0)
+        for tile in self.query(AgentTile):
+            tile.update_state(TileState())
+
+    def _on_live_event(self, event: RunEvent) -> None:
+        transcript = self.query_one("#transcript", RichLog)
+        if event.kind in {"token", "node.start", "node.end", "merge", "error"}:
+            transcript.write(_event_line(event))
+        if event.agent_id and event.agent_id != "principal":
+            state = self._live_states.setdefault(
+                event.agent_id,
+                TileState(agent_id=event.agent_id, role=event.name or ""),
+            )
+            if event.kind == "node.start":
+                state.status = "running"
+            elif event.kind == "node.end":
+                state.status = "done"
+            elif event.kind == "error":
+                state.status = "failed"
+            state.lines.append(_event_line(event))
+            if event.kind == "artifact" and event.payload.get("id"):
+                state.artifacts.append(str(event.payload["id"]))
+        tiles = list(self.query(AgentTile))
+        ordered = list(self._live_states.values())
+        for index, tile in enumerate(tiles):
+            tile.update_state(ordered[index] if index < len(ordered) else TileState())
+        self.query_one("#top-strip", StatusStrip).set_state(
+            run_id=self._live_run_id,
+            agents=len(self._live_states),
+        )
+
+    def _agent_finished(self, result: dict[str, Any]) -> None:
+        transcript = self.query_one("#transcript", RichLog)
+        transcript.write(
+            f"[#e0a458]✓ run {result.get('run_id')}[/] · {len(result.get('results', []))} worker(s)"
+        )
+        self._populate_runs()
+        self._populate_backtest()
+        self._populate_sweep()
+        self._populate_models()
+
+    def _agent_failed(self, message: str) -> None:
+        self.query_one("#transcript", RichLog).write(f"[red]agent failed:[/] {message}")
+
+    def _agent_idle(self) -> None:
+        self._agent_running = False
 
     # -- data --------------------------------------------------------------
 
@@ -305,7 +420,7 @@ class UpwellApp(App[None]):
         states: dict[str, TileState] = {}
         transcript = self.query_one("#transcript", RichLog)
         for event in events:
-            if event.agent_id:
+            if event.agent_id and event.agent_id != "principal":
                 state = states.setdefault(
                     event.agent_id,
                     TileState(agent_id=event.agent_id, role=event.name or ""),

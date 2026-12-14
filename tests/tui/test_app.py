@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 
-from textual.widgets import ContentSwitcher, DataTable
+from textual.widgets import ContentSwitcher, DataTable, Input
 
 from upwell.demo import run_demo
 from upwell.domain.core.clock import FixedClock
@@ -51,7 +51,62 @@ def test_frame_mounts_and_switches_workspaces(tmp_path) -> None:
     _mount(UpwellApp(tmp_path))
 
 
-def test_screens_read_a_finished_demo_run(tmp_path) -> None:
+def test_escape_clears_focus_and_returns_to_the_grid(tmp_path) -> None:
+    app = UpwellApp(tmp_path)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.press("7")
+            await pilot.press("tab", "tab")  # into the model form
+            assert app.focused is not None
+            await pilot.press("escape")
+            assert app.query_one("#switcher", ContentSwitcher).current == "grid"
+            assert app.focused is None
+            await pilot.press("3")
+            assert app.query_one("#switcher", ContentSwitcher).current == "backtest"
+
+    asyncio.run(scenario())
+
+
+class _FakeModel:
+    def plan(self, prompt: str, as_of: str) -> list[dict]:
+        return [
+            {
+                "id": "A1",
+                "goal": "fetch bars",
+                "tool": "bars",
+                "args": {
+                    "symbols": ["SPY"],
+                    "start": "2024-01-01",
+                    "end": "2024-01-31",
+                    "as_of": "2024-01-31T21:00:00Z",
+                },
+            }
+        ]
+
+    def work(self, task: dict, as_of: str) -> dict:
+        return {"summary": str(task.get("goal"))}
+
+
+def test_live_agent_updates_a_tile(tmp_path) -> None:
+    app = UpwellApp(tmp_path, model_factory=lambda config: _FakeModel())
+
+    async def scenario() -> None:
+        async with app.run_test(size=(120, 50)) as pilot:
+            await pilot.press("2")
+            prompt = app.query_one("#prompt", Input)
+            prompt.focus()
+            prompt.value = "fetch SPY bars"
+            await pilot.press("enter")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            tile = app.query_one("#tile-0", AgentTile)
+            assert tile.state.agent_id == "A1"
+            assert tile.state.status == "done"
+            assert app._agent_running is False
+
+    asyncio.run(scenario())
+
     run_demo(tmp_path, toolbox=Toolbox(tmp_path, clock=FIXED), out=lambda _: None)
     _seed_sweep(tmp_path)
     app = UpwellApp(tmp_path)
