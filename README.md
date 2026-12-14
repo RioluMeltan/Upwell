@@ -69,6 +69,18 @@ Every tool returns an **artifact handle**, never inline data:
 `upwell repro <run>` replays the recorded steps and fails if any artifact hash
 differs. A mismatch is a harness bug, not a strategy result.
 
+## Doctor
+
+```bash
+upwell doctor          # human-readable checks
+upwell doctor --json   # machine-readable report for scripts and bug reports
+```
+
+`upwell doctor` checks the Python version, installed extras, resolved config,
+selected model and key availability, knowledge corpus, and whether the offline
+demo can run. Missing optional pieces are reported with the exact install
+command.
+
 ## Data
 
 | Source | Asset class | Key | Notes |
@@ -223,6 +235,24 @@ uv run mypy
 `tests/` mirrors `src/`: domain maths runs with no network, terminal or LLM;
 the agent graph runs against a scripted fake model. Live Binance smoke tests are
 opt-in: set `UPWELL_NETWORK=1`.
+
+## Contributing and plugins
+
+See `CONTRIBUTING.md` for dev setup, architecture rules and how to add a tool.
+`examples/` holds a working CSV data source implementing `MarketDataSource`
+(`examples/csv_source.py`, runnable as an offline self-test) plus
+`examples/README.md` showing how to register it under
+`[project.entry-points."upwell.sources"]` and what engine/estimator plugins
+(`upwell.engines`, `upwell.estimators`) must return.
+
+## Publishing
+
+Pushing a `v*` tag (e.g. `v0.1.0`) runs `.github/workflows/publish.yml`: lint,
+format, types, tests and the offline demo gate the build; `uv build` produces
+the sdist and wheel; and `pypa/gh-action-pypi-publish` uploads to PyPI using
+trusted publishing (OIDC, `environment: pypi`) with no stored tokens. Maintainers
+configure the trusted publisher on PyPI for this repo, workflow `publish.yml`,
+environment `pypi`.
 
 ## Not investment advice
 

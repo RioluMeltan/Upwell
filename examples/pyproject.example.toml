@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "upwell-csv"
+version = "0.1.0"
+description = "CSV market-data source plugin for upwell."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["upwell"]
+
+[project.entry-points."upwell.sources"]
+csv = "my_upwell_csv:source"
+
+# Optional: engine / estimator extension points use the same pattern.
+# [project.entry-points."upwell.engines"]
+# my_engine = "my_upwell_csv:engine"
+# [project.entry-points."upwell.estimators"]
+# my_model = "my_upwell_csv:estimator"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/my_upwell_csv"]
