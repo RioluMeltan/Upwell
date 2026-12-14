@@ -188,9 +188,12 @@ def deflated_sharpe(
         expected_max = 0.0
     else:
         normal = statistics.NormalDist()
-        expected_max = (1.0 - _EULER) * normal.inv_cdf(1.0 - 1.0 / n_trials) + _EULER * (
+        # Expected maximum of N null Sharpe estimates is in units of the
+        # per-period SR's standard error, 1/sqrt(T-1).
+        benchmark = (1.0 - _EULER) * normal.inv_cdf(1.0 - 1.0 / n_trials) + _EULER * (
             normal.inv_cdf(1.0 - 1.0 / (n_trials * math.e))
         )
+        expected_max = benchmark / math.sqrt(len(values) - 1)
     skew = _skew(values)
     raw_kurtosis = _kurtosis(values) + 3.0
     variance = 1.0 - skew * ratio + ((raw_kurtosis - 1.0) / 4.0) * ratio * ratio

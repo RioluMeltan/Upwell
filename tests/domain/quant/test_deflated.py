@@ -38,6 +38,14 @@ def test_degenerate_inputs_return_none() -> None:
     assert deflated_sharpe(RETURNS, n_trials=0, periods_per_year=252) is None
 
 
+def test_a_long_strong_sample_survives_deflation() -> None:
+    """A real edge over 1,000 bars is not erased by a six-trial grid."""
+    returns = [0.006, 0.008] * 500
+    value = deflated_sharpe(returns, n_trials=6, periods_per_year=252)
+    assert value is not None
+    assert value > 0.99
+
+
 def test_summarise_carries_n_trials_and_dsr() -> None:
     single = summarise(RETURNS, 252)
     assert single["n_trials"] == 1
