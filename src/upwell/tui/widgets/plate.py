@@ -161,7 +161,7 @@ class Plate(Static):
     def _content(self) -> Text:
         width, height = self._glyph_size()
         frame = _render_frame(time.monotonic() - self._started, width, height)
-        text = Text(frame, style="#e0a458", no_wrap=True, overflow="crop")
+        text = Text(frame, style="#8cc5e3", no_wrap=True, overflow="crop")
         text.append("\n")
         text.append(_WORDMARK.center(width), style="bold")
         text.append("\n")
@@ -170,12 +170,12 @@ class Plate(Static):
         text.append("harness".center(width), style="dim")
         if self._stats:
             text.append("\n")
-            text.append("─" * width, style="#2f3542")
+            text.append("─" * width, style="#2066a8")
             for label, value in self._stats.items():
                 name = label.upper()[:8]
                 room = max(1, width - 8)
                 shown = str(value)[:room]
                 text.append("\n")
                 text.append(f"{name:<8}", style="dim")
-                text.append(shown.rjust(room), style="#e0a458")
+                text.append(shown.rjust(room), style="#8cc5e3")
         return text

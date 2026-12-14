@@ -369,7 +369,7 @@ class UpwellApp(App[None]):
             return
         if command_id == "demo-message":
             self._write_transcript(
-                "[#e0a458]demo[/] run `upwell demo` to seed offline backtests; "
+                "[#8cc5e3]demo[/] run `upwell demo` to seed offline backtests; "
                 "Backtest, Sweep and Stats update from the ledger"
             )
             return
@@ -408,7 +408,7 @@ class UpwellApp(App[None]):
                 return
             self.config = updated
             self.refresh_config()
-            self._write_transcript(f"[#e0a458]saved[/] {key} = {parsed!r} → {path.name}")
+            self._write_transcript(f"[#8cc5e3]saved[/] {key} = {parsed!r} → {path.name}")
             return
         if command in {"config reload", "reload", "reload config"}:
             self.reload_config()
@@ -423,7 +423,7 @@ class UpwellApp(App[None]):
         if not text:
             return
         transcript = self._transcript()
-        transcript.write(f"[#e0a458]▸ you[/] {text}")
+        transcript.write(f"[#8cc5e3]▸ you[/] {text}")
         if self._agent_running:
             self._pending_prompts.append(text)
             transcript.write(f"[dim]queued — {len(self._pending_prompts)} waiting[/]")
@@ -517,7 +517,7 @@ class UpwellApp(App[None]):
             parsed = raw
         self.selected_params = parsed if isinstance(parsed, dict) else {"params": parsed}
         self._write_transcript(
-            f"[#e0a458]sweep[/] trial {row.get('trial')} params selected: "
+            f"[#8cc5e3]sweep[/] trial {row.get('trial')} params selected: "
             f"{json.dumps(self.selected_params, sort_keys=True, default=str)}"
         )
 
@@ -558,7 +558,7 @@ class UpwellApp(App[None]):
     def _agent_finished(self, result: dict[str, Any]) -> None:
         transcript = self._transcript()
         transcript.write(
-            f"[#e0a458]✓ run {result.get('run_id')}[/] · {len(result.get('results', []))} worker(s)"
+            f"[#8cc5e3]✓ run {result.get('run_id')}[/] · {len(result.get('results', []))} worker(s)"
         )
         self._populate_runs()
         self._populate_backtest()
