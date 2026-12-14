@@ -86,6 +86,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="project root; corpus and index are written under <root>/rag",
     )
 
+    doctor = subparsers.add_parser("doctor", help="check the environment and optional components")
+    doctor.add_argument("--json", action="store_true", help="print the report as JSON")
+
     subparsers.add_parser("tui", help="open the terminal UI")
     return parser
 
@@ -221,6 +224,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             print(json.dumps(result, indent=2))
             return 0
+        if args.command == "doctor":
+            try:
+                from upwell.doctor import run_doctor
+
+                report = run_doctor(Path.cwd())
+            except Exception as exc:
+                print(f"upwell: doctor failed: {exc}", file=sys.stderr)
+                return 2
+            if args.json:
+                print(json.dumps(report, indent=2))
+            else:
+                for check in report["checks"]:
+                    mark = "[ok]" if check["ok"] else "[--]"
+                    kind = "required" if check["required"] else "optional"
+                    print(f"{mark} {check['name']} ({kind}): {check['detail']}")
+                print(report["summary"])
+            return 0 if report["ok"] else 1
         if args.command == "tui":
             return _run_tui()
 
