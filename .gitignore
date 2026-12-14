@@ -14,11 +14,14 @@
 
 # Drafted skills (6 of 16). Unignore when `upwell skills check` passes and the
 # bodies have been run end to end against the demo dataset.
-/skills/
+# Shipped: the four judgement skills are deployment-ready content.
+# /skills/           (tracked — split-hygiene, leakage-audit, multiple-testing, text-signal-lag)
 
 # Candidate corpus manifest + golden probes. Unignore when `upwell rag build`
 # exists; the fetched corpus, chunks and index stay ignored forever.
-/rag/
+# Shipped: the licence audit and the citation-only list are tracked with the build scripts.
+/rag/corpus/
+/rag/index/
 
 # The README is the product quickstart. (The design set is kept out of git;
 # this file replaces the old design index now that phase 1 ships.)

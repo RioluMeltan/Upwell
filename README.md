@@ -118,6 +118,30 @@ are one keypress apart.
 winner deflated for the whole grid (`n_trials` is in the result). A 3.1 Sharpe
 that was the best of 400 is not a 3.1 Sharpe.
 
+## Skills and knowledge
+
+Four skills ship in `skills/`, each a judgement procedure rather than advice: `split-hygiene`,
+`leakage-audit`, `multiple-testing`, `text-signal-lag`. Only `name` + `description` are loaded by
+default (~25 tokens each); the body loads on match, and `gates` are copied into the run manifest so a
+result that skipped one is visibly incomplete.
+
+Everything that is a deterministic check is **not** a skill — it is a schema or a default:
+`data-quality-gate` runs as a postcondition on `bars`, `cost-sensitivity` as `backtest(cost_sweep=True)`.
+
+The knowledge corpus holds only text that is free to redistribute: statsmodels docs, scikit-learn
+docs, NIST e-Handbook sections, SEC EDGAR documentation. Everything else — FRED methodology, factor
+metadata, exchange API docs — is citable but never indexed (`rag/citations.jsonl`,
+`text_indexed: false`). Licence audit in `rag/SOURCES.md`.
+
+```bash
+uv run python scripts/ingest_corpus.py                  # fetch + chunk
+uv run python scripts/embed_corpus.py                   # vectorise (offline, no install)
+uv run python scripts/embed_corpus.py --query "time series split" -k 5
+```
+
+The default backend is feature hashing plus BM25 — no model download, no network. `--backend
+fastembed` (bge-small, ONNX) swaps in a semantic retriever behind the same contract.
+
 ## Development
 
 ```bash

@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 import httpx
 
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ROOT / "rag" / "corpus"
 RAW = CORPUS / "raw"
 
-TARGET_WORDS = 450          # ~600 tokens at 1.33 tokens/word
+TARGET_WORDS = 450  # ~600 tokens at 1.33 tokens/word
 OVERLAP = 0.15
 
 UA = "upwell-corpus-builder/0.1 (research harness; contact: upwell@example.com)"
@@ -43,8 +43,8 @@ class Source:
     base: str
     licence: str
     version: str
-    kind: str               # "sphinx" | "html"
-    select: str = ""        # regex over Sphinx docnames
+    kind: str  # "sphinx" | "html"
+    select: str = ""  # regex over Sphinx docnames
     urls: tuple[str, ...] = ()
     cap: int = 200
     tokens_per_chunk: int = TARGET_WORDS
@@ -57,8 +57,10 @@ SOURCES: dict[str, Source] = {
         licence="BSD-3-Clause",
         version="0.15.x",
         kind="sphinx",
-        select=r"^generated/statsmodels\.(regression|tsa\.(arima|stattools|seasonal|holtwinters)"
-               r"|discrete\.discrete_model|stats\.(stattools|diagnostic)|graphics\.)",
+        select=r"^(generated/statsmodels\.(regression|tsa\.(arima|stattools|seasonal|holtwinters)"
+        r"|discrete\.discrete_model|stats\.(stattools|diagnostic)|graphics\.)"
+        r"|(regression|tsa|stats|diagnostic|discretemod|glm|mixed_linear|example_formulas"
+        r"|endog_exog|pitfalls|contrasts|duration|rlm|vector_ar|anova|optimization)$)",
         cap=180,
     ),
     "sklearn": Source(
@@ -68,9 +70,9 @@ SOURCES: dict[str, Source] = {
         version="stable",
         kind="sphinx",
         select=r"^(modules/(model_selection|calibration|cross_validation|metrics|preprocessing"
-               r"|grid_search|common_pitfalls|feature_selection|model_evaluation)"
-               r"|modules/generated/sklearn\.(model_selection|metrics|calibration|preprocessing"
-               r"|feature_selection|cross_decomposition)\.[A-Za-z])",
+        r"|grid_search|common_pitfalls|feature_selection|model_evaluation)"
+        r"|modules/generated/sklearn\.(model_selection|metrics|calibration|preprocessing"
+        r"|feature_selection|cross_decomposition)\.[A-Za-z])",
         cap=260,
     ),
     "nist": Source(
@@ -80,14 +82,29 @@ SOURCES: dict[str, Source] = {
         version="e-Handbook, 2012 revision",
         kind="html",
         urls=(
-            "pmc/pmc.htm", "pmc/section1/pmc11.htm", "pmc/section2/pmc21.htm",
-            "pmc/section3/pmc31.htm", "pmc/section4/pmc41.htm", "pmc/section5/pmc51.htm",
-            "ppc/ppc.htm", "ppc/section1/ppc11.htm", "ppc/section2/ppc21.htm",
-            "ppc/section3/ppc31.htm", "ppc/section4/ppc41.htm",
-            "pmd/pmd.htm", "pmd/section1/pmd11.htm", "pmd/section4/pmd44.htm",
-            "eda/eda.htm", "eda/section3/eda35.htm", "eda/section3/eda36.htm",
-            "pri/pri.htm", "pri/section1/pri11.htm", "pri/section5/pri59.htm",
-            "rmp/rmp.htm", "rmd/rmd.htm", "sec1/section2/sec12.htm",
+            "pmc/pmc.htm",
+            "pmc/section1/pmc11.htm",
+            "pmc/section2/pmc21.htm",
+            "pmc/section3/pmc31.htm",
+            "pmc/section4/pmc41.htm",
+            "pmc/section5/pmc51.htm",
+            "ppc/ppc.htm",
+            "ppc/section1/ppc11.htm",
+            "ppc/section2/ppc21.htm",
+            "ppc/section3/ppc31.htm",
+            "ppc/section4/ppc41.htm",
+            "pmd/pmd.htm",
+            "pmd/section1/pmd11.htm",
+            "pmd/section4/pmd44.htm",
+            "eda/eda.htm",
+            "eda/section3/eda35.htm",
+            "eda/section3/eda36.htm",
+            "pri/pri.htm",
+            "pri/section1/pri11.htm",
+            "pri/section5/pri59.htm",
+            "rmp/rmp.htm",
+            "rmd/rmd.htm",
+            "sec1/section2/sec12.htm",
         ),
         cap=40,
     ),
@@ -178,7 +195,7 @@ def rst_sections(text: str) -> list[tuple[str, str]]:
             i += 2
             continue
         if not line.startswith(("   ", "\t")) and line.strip().startswith(".. "):
-            i += 1                                  # drop Sphinx directives
+            i += 1  # drop Sphinx directives
             continue
         body.append(line)
         i += 1
@@ -204,7 +221,7 @@ def html_sections(html: str) -> list[tuple[str, str]]:
         if tag in {"h1", "h2", "h3", "h4"}:
             flush()
             level = int(tag[1])
-            del stack[level - 1:]
+            del stack[level - 1 :]
             stack.append(text.strip().rstrip("#").strip())
         else:
             body.append(text)
@@ -213,6 +230,7 @@ def html_sections(html: str) -> list[tuple[str, str]]:
 
 
 # ── chunking ──────────────────────────────────────────────────────────────────────────────────────
+
 
 def split_body(body: str, target: int) -> list[str]:
     """Split a section body into ~target-word pieces on paragraph boundaries, with overlap."""
@@ -227,7 +245,7 @@ def split_body(body: str, target: int) -> list[str]:
             flat.append(para)
         else:
             for i in range(0, len(words), target):
-                flat.append(" ".join(words[i:i + target]))
+                flat.append(" ".join(words[i : i + target]))
     paras = flat
     out: list[str] = []
     cur: list[str] = []
@@ -253,26 +271,29 @@ def make_chunks(source: Source, url: str, sections: list[tuple[str, str]]) -> li
     chunks: list[dict] = []
     for heading, body in sections:
         for piece in split_body(body, source.tokens_per_chunk):
-            if len(piece.split()) < 12:                 # drop nav crumbs and stubs
+            if len(piece.split()) < 12:  # drop nav crumbs and stubs
                 continue
             header = f"[{source.key}/{source.version} · {heading}]"
             text = f"{header}\n{piece}"
-            chunks.append({
-                "id": sha(text)[:16],
-                "source": source.key,
-                "licence": source.licence,
-                "version": source.version,
-                "url": url,
-                "section": heading,
-                "text": text,
-                "words": len(piece.split()),
-                "tokens": int(len(piece.split()) * 1.33),
-                "sha256": sha(text),
-            })
+            chunks.append(
+                {
+                    "id": sha(text)[:16],
+                    "source": source.key,
+                    "licence": source.licence,
+                    "version": source.version,
+                    "url": url,
+                    "section": heading,
+                    "text": text,
+                    "words": len(piece.split()),
+                    "tokens": int(len(piece.split()) * 1.33),
+                    "sha256": sha(text),
+                }
+            )
     return chunks
 
 
 # ── fetching ─────────────────────────────────────────────────────────────────────────────────────
+
 
 def fetch(client: httpx.Client, url: str, dest: Path) -> str | None:
     if dest.exists():
@@ -293,17 +314,18 @@ def fetch(client: httpx.Client, url: str, dest: Path) -> str | None:
 
 
 def sphinx_docnames(client: httpx.Client, source: Source, limit: int) -> list[str]:
-    raw = fetch(client, urljoin(source.base, "searchindex.js"), RAW / source.key / "_searchindex.js")
+    dest = RAW / source.key / "_searchindex.js"
+    raw = fetch(client, urljoin(source.base, "searchindex.js"), dest)
     if not raw:
         return []
-    blob = raw[raw.find("{"): raw.rfind("}") + 1]
+    blob = raw[raw.find("{") : raw.rfind("}") + 1]
     try:
         index = json.loads(blob)
     except json.JSONDecodeError:
         return []
     pattern = re.compile(source.select)
     names = [d for d in index.get("docnames", []) if pattern.match(d)]
-    return sorted(names)[:min(limit, source.cap)]
+    return sorted(names)[: min(limit, source.cap)]
 
 
 def ingest(source: Source, limit: int) -> list[dict]:
@@ -325,12 +347,14 @@ def ingest(source: Source, limit: int) -> list[dict]:
                     dest = RAW / source.key / f"{name.replace('/', '__')}.rst.txt"
                     raw = fetch(client, urljoin(source.base, f"_sources/{name}.rst.txt"), dest)
                     if raw is not None:
-                        chunks = make_chunks(source, urljoin(source.base, f"{name}.html"), rst_sections(raw))
+                        url = urljoin(source.base, f"{name}.html")
+                        chunks = make_chunks(source, url, rst_sections(raw))
                         if sum(c["words"] for c in chunks) >= 150:
                             return chunks
                 dest = RAW / source.key / f"{name.replace('/', '__')}.html"
                 html = fetch(client, urljoin(source.base, f"{name}.html"), dest)
-                return make_chunks(source, urljoin(source.base, f"{name}.html"), html_sections(html)) if html else []
+                url = urljoin(source.base, f"{name}.html")
+                return make_chunks(source, url, html_sections(html)) if html else []
             dest = RAW / source.key / rel.replace("/", "__")
             html = fetch(client, url, dest)
             return make_chunks(source, url, html_sections(html)) if html else []

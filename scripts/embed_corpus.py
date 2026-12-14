@@ -22,6 +22,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -44,20 +45,24 @@ def load_chunks() -> list[dict]:
 def features(text: str) -> list[str]:
     words = TOKEN.findall(text.lower())
     grams = list(words)
-    grams += [f"{a}_{b}" for a, b in zip(words, words[1:])]
+    grams += [f"{a}_{b}" for a, b in zip(words, words[1:], strict=False)]
     return grams
+
+
+def _bucket(token: str) -> int:
+    digest = hashlib.blake2b(token.encode(), digest_size=8).digest()
+    return int.from_bytes(digest[:4], "little") % DIM
 
 
 def hashing_vector(text: str, idf: np.ndarray) -> np.ndarray:
     vec = np.zeros(DIM, dtype=np.float32)
-    counts: dict[int, int] = {}
+    acc: dict[int, float] = {}
     for tok in features(text):
         digest = hashlib.blake2b(tok.encode(), digest_size=8).digest()
-        h = int.from_bytes(digest[:4], "little")
-        sign = 1.0 if digest[4] & 1 else -1.0
-        counts[h % DIM] = counts.get(h % DIM, 0) + 1
-    for idx, tf in counts.items():
-        vec[idx] = sign_ok = (1.0 + np.log(tf)) * idf[idx]
+        h = int.from_bytes(digest[:4], "little") % DIM
+        acc[h] = acc.get(h, 0.0) + (1.0 if digest[4] & 1 else -1.0)
+    for idx, total in acc.items():
+        vec[idx] = np.sign(total) * (1.0 + np.log(abs(total) + 1.0)) * idf[idx]
     norm = np.linalg.norm(vec)
     return vec / norm if norm else vec
 
@@ -65,8 +70,7 @@ def hashing_vector(text: str, idf: np.ndarray) -> np.ndarray:
 def build_hashing(chunks: list[dict]) -> tuple[np.ndarray, np.ndarray]:
     df = np.zeros(DIM, dtype=np.float32)
     for c in chunks:
-        for idx in {int.from_bytes(hashlib.blake2b(t.encode(), digest_size=8).digest()[:4], "little") % DIM
-                    for t in features(c["text"])}:
+        for idx in {_bucket(t) for t in features(c["text"])}:
             df[idx] += 1
     idf = np.log((1 + len(chunks)) / (1 + df)).astype(np.float32)
     mat = np.vstack([hashing_vector(c["text"], idf) for c in chunks]).astype(np.float32)
@@ -77,11 +81,14 @@ def build_fastembed(chunks: list[dict]) -> tuple[np.ndarray, None]:
     try:
         from fastembed import TextEmbedding
     except ImportError:
-        sys.exit("fastembed is not installed. Run:  uv add --optional rag fastembed\n"
-                 "or keep the offline default:  uv run python scripts/embed_corpus.py")
+        sys.exit(
+            "fastembed is not installed. Run:  uv add --optional rag fastembed\n"
+            "or keep the offline default:  uv run python scripts/embed_corpus.py"
+        )
     model = TextEmbedding(model_name="BAAI/bge-small-en-v1.5")
-    mat = np.vstack([np.asarray(v, dtype=np.float32)
-                     for v in model.embed([c["text"] for c in chunks])])
+    mat = np.vstack(
+        [np.asarray(v, dtype=np.float32) for v in model.embed([c["text"] for c in chunks])]
+    )
     norms = np.linalg.norm(mat, axis=1, keepdims=True)
     return (mat / np.where(norms == 0, 1, norms)).astype(np.float32), None
 
@@ -103,7 +110,7 @@ def build(backend: str) -> dict:
         "dim": int(mat.shape[1]),
         "n": int(mat.shape[0]),
         "dtype": "<f4",
-        "built_at": __import__("datetime").datetime.now().astimezone().isoformat(timespec="seconds"),
+        "built_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "chunks_sha256": hashlib.sha256(CHUNKS.read_bytes()).hexdigest(),
         "sources": sorted({c["source"] for c in chunks}),
     }
@@ -114,7 +121,8 @@ def build(backend: str) -> dict:
 
 def load_index() -> tuple[np.ndarray, dict]:
     meta = json.loads((INDEX / "meta.json").read_text(encoding="utf-8"))
-    mat = np.frombuffer((INDEX / "vectors.f32").read_bytes(), dtype="<f4").reshape(meta["n"], meta["dim"])
+    raw = (INDEX / "vectors.f32").read_bytes()
+    mat = np.frombuffer(raw, dtype="<f4").reshape(meta["n"], meta["dim"])
     return mat, meta
 
 
@@ -150,8 +158,11 @@ def query(text: str, k: int) -> None:
     mat, meta = load_index()
     if meta["backend"] == "fastembed":
         from fastembed import TextEmbedding
-        q = np.asarray(next(iter(TextEmbedding(model_name="BAAI/bge-small-en-v1.5").embed([text]))),
-                       dtype=np.float32)
+
+        q = np.asarray(
+            next(iter(TextEmbedding(model_name="BAAI/bge-small-en-v1.5").embed([text]))),
+            dtype=np.float32,
+        )
         q /= np.linalg.norm(q) or 1
     else:
         q = hashing_vector(text, np.load(INDEX / "idf.npy"))
