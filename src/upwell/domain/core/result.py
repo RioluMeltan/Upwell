@@ -19,6 +19,7 @@ class Result:
     metrics: dict[str, Any]
     data_hash: str
     warnings: list[str] = field(default_factory=list)
+    nulls: dict[str, Any] = field(default_factory=dict)
     reproduced_from: str | None = None
     schema: str = RESULT_SCHEMA
 
@@ -33,6 +34,7 @@ class Result:
             "positions": self.positions,
             "metrics": dict(self.metrics),
             "warnings": list(self.warnings),
+            "nulls": dict(self.nulls),
             "data_hash": self.data_hash,
             "reproduced_from": self.reproduced_from,
         }
@@ -49,6 +51,7 @@ class Result:
             metrics=dict(data["metrics"]),
             data_hash=str(data["data_hash"]),
             warnings=list(data.get("warnings") or []),
+            nulls=dict(data.get("nulls") or {}),
             reproduced_from=data.get("reproduced_from"),
             schema=str(data.get("schema", RESULT_SCHEMA)),
         )

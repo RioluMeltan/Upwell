@@ -22,6 +22,11 @@ def build_parser() -> argparse.ArgumentParser:
         description="A quant research harness for the terminal.",
     )
     parser.add_argument("--version", action="version", version=f"upwell {__version__}")
+    parser.add_argument(
+        "--no-setup",
+        action="store_true",
+        help="skip the first-run setup wizard",
+    )
     subparsers = parser.add_subparsers(dest="command")
 
     for spec in TOOLS:
@@ -56,6 +61,31 @@ def build_parser() -> argparse.ArgumentParser:
     source_actions = sources.add_subparsers(dest="sources_action", required=True)
     source_actions.add_parser("list", help="show live/offline sources and their capabilities")
 
+    subparsers.add_parser("bench", help="measure the tool and backtest latency floor")
+
+    subparsers.add_parser("setup", help="run the first-run setup wizard")
+
+    install = subparsers.add_parser("install", help="install demo data or the retrieval corpus")
+    install_actions = install.add_subparsers(dest="install_action", required=True)
+    corpus = install_actions.add_parser("corpus", help="fetch and embed the RAG corpus")
+    profiles = corpus.add_mutually_exclusive_group()
+    profiles.add_argument("--essential", action="store_const", const="essential", dest="profile")
+    profiles.add_argument("--standard", action="store_const", const="standard", dest="profile")
+    profiles.add_argument("--all", action="store_const", const="all", dest="profile")
+    corpus.add_argument(
+        "--source",
+        action="append",
+        choices=["statsmodels", "nist", "sklearn", "sec"],
+        help="repeatable; overrides the profile",
+    )
+    corpus.add_argument("--limit", type=int, default=200)
+    corpus.add_argument("--no-embed", action="store_true")
+    corpus.add_argument(
+        "--root",
+        default=".",
+        help="project root; corpus and index are written under <root>/rag",
+    )
+
     subparsers.add_parser("tui", help="open the terminal UI")
     return parser
 
@@ -83,8 +113,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command is None:
             if sys.stdout.isatty() and _tui_available():
+                if not args.no_setup:
+                    from upwell.setup import is_first_run, run_setup
+
+                    if is_first_run():
+                        run_setup()
                 return _run_tui()
+            if sys.stdout.isatty() and not args.no_setup:
+                from upwell.setup import is_first_run, run_setup
+
+                if is_first_run():
+                    run_setup()
             parser.print_help()
+            return 0
+        if args.command == "setup":
+            from upwell.setup import is_interactive, run_setup
+
+            if not is_interactive():
+                print("upwell: setup is interactive; run it in a terminal", file=sys.stderr)
+                return 2
+            run_setup()
             return 0
         if args.command == "demo":
             from upwell.demo import run_demo
@@ -155,6 +203,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "sources":
             toolbox = Toolbox(Path.cwd())
             print(json.dumps({"sources": toolbox.sources()}, indent=2))
+            return 0
+        if args.command == "bench":
+            from upwell.limits import bench
+
+            print(json.dumps(bench(Path.cwd()), indent=2))
+            return 0
+        if args.command == "install":
+            from upwell.install import install_corpus
+
+            result = install_corpus(
+                Path(args.root),
+                profile=args.profile or "essential",
+                sources=args.source,
+                limit=args.limit,
+                embed=not args.no_embed,
+            )
+            print(json.dumps(result, indent=2))
             return 0
         if args.command == "tui":
             return _run_tui()

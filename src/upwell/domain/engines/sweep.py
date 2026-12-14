@@ -69,7 +69,7 @@ def sweep_grid(
     trials: list[dict[str, Any]] = []
     for index, combination in enumerate(grid):
         params = dict(zip(keys, combination, strict=True))
-        prepared = prepare_portfolio(bars, strategy=strategy, params=params, costs=model)
+        prepared = prepare_portfolio(bars, strategy=strategy, params=params, costs=model, seed=seed)
         metrics = summarise(
             prepared.returns,
             annualisation,

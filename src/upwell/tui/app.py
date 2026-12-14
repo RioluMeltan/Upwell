@@ -57,6 +57,18 @@ class RunsView(Vertical):
         yield DataTable(id="runs-table")
 
 
+class ModelsView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("models — registry, feature contract, metrics", id="view-title")
+        yield DataTable(id="models-table")
+
+
+class ResearchView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("research — latest news and sentiment", id="view-title")
+        yield DataTable(id="research-table")
+
+
 class SweepView(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("sweep — trials, deflated winner", id="view-title")
@@ -74,10 +86,11 @@ class UpwellApp(App[None]):
     CSS_PATH = "theme.tcss"
     TITLE = "upwell"
     BINDINGS = [
-        ("1", "show_grid", "grid"),
-        ("2", "show_grid", "data"),
+        ("1", "show_research", "research"),
+        ("2", "show_grid", "grid"),
         ("3", "show_backtest", "backtest"),
         ("4", "show_sweep", "sweep"),
+        ("5", "show_models", "models"),
         ("6", "show_runs", "runs"),
         ("7", "show_config", "config"),
         ("escape", "show_grid", "back"),
@@ -96,9 +109,11 @@ class UpwellApp(App[None]):
             with Vertical(id="right"):
                 yield StatusStrip("no run", id="top-strip")
                 with ContentSwitcher(initial="grid", id="switcher"):
+                    yield ResearchView(id="research")
                     yield GridView(id="grid")
                     yield BacktestView(id="backtest")
                     yield SweepView(id="sweep")
+                    yield ModelsView(id="models")
                     yield RunsView(id="runs")
                     yield ConfigView(id="config")
                 yield Input(placeholder="> ask upwell…   (Tab to focus)", id="prompt")
@@ -109,6 +124,8 @@ class UpwellApp(App[None]):
         self._populate_runs()
         self._populate_backtest()
         self._populate_sweep()
+        self._populate_models()
+        self._populate_research()
         self._populate_tiles()
 
     def _show(self, name: str) -> None:
@@ -117,11 +134,17 @@ class UpwellApp(App[None]):
     def action_show_grid(self) -> None:
         self._show("grid")
 
+    def action_show_research(self) -> None:
+        self._show("research")
+
     def action_show_backtest(self) -> None:
         self._show("backtest")
 
     def action_show_sweep(self) -> None:
         self._show("sweep")
+
+    def action_show_models(self) -> None:
+        self._show("models")
 
     def action_show_runs(self) -> None:
         self._show("runs")
@@ -210,6 +233,64 @@ class UpwellApp(App[None]):
                         _fmt("max_dd", row.get("max_dd")),
                         _fmt("cost_drag_ann", row.get("cost_drag_ann")),
                     )
+                return
+
+    def _populate_models(self) -> None:
+        table = self.query_one("#models-table", DataTable)
+        table.add_columns("model_id", "estimator", "target", "features", "ic", "mse", "train")
+        for run in reversed(self.ledger.list()):
+            if run.status != "ok":
+                continue
+            store = ArtifactStore(run.run_id, self.root)
+            for artifact in reversed(store.list()):
+                if not artifact.path.endswith(".json"):
+                    continue
+                payload = store.read_json(artifact.id)
+                if not isinstance(payload, dict) or "model_id" not in payload:
+                    continue
+                contract = payload.get("feature_contract", {})
+                train = payload.get("train", {})
+                table.add_row(
+                    str(payload.get("model_id")),
+                    str(payload.get("estimator")),
+                    str((payload.get("target") or {}).get("name")),
+                    ",".join(contract.get("names") or []),
+                    _fmt("ic", (payload.get("metrics") or {}).get("ic")),
+                    _fmt("mse", (payload.get("metrics") or {}).get("mse")),
+                    f"{train.get('start', '?')}..{train.get('end', '?')}",
+                )
+                return
+
+    def _populate_research(self) -> None:
+        table = self.query_one("#research-table", DataTable)
+        for run in reversed(self.ledger.list()):
+            if run.status != "ok":
+                continue
+            store = ArtifactStore(run.run_id, self.root)
+            for artifact in reversed(store.list()):
+                name = Path(artifact.path).name
+                if name not in {"sentiment.parquet", "news.parquet"}:
+                    continue
+                rows = read_table_rows(store, artifact)[:25]
+                if name == "sentiment.parquet":
+                    table.add_columns("published_at", "label", "score", "model", "text")
+                    for row in rows:
+                        table.add_row(
+                            str(row.get("published_at")),
+                            str(row.get("label")),
+                            f"{float(row.get('score') or 0.0):+.2f}",
+                            str(row.get("model")),
+                            str(row.get("text", ""))[:60],
+                        )
+                else:
+                    table.add_columns("published_at", "source", "title", "url")
+                    for row in rows:
+                        table.add_row(
+                            str(row.get("published_at")),
+                            str(row.get("source")),
+                            str(row.get("title", ""))[:60],
+                            str(row.get("url", ""))[:50],
+                        )
                 return
 
     def _populate_tiles(self) -> None:

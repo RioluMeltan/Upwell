@@ -19,6 +19,7 @@ def _seed_sweep(tmp_path) -> None:
     box.open_run("sweep")
     bars = box.bars(["SPY"], "2024-01-01", "2024-12-31", "2024-12-31T21:00:00Z")
     box.sweep(bars["id"], {"lookback": [10, 20]})
+    box.fit(bars["id"], ["open", "high", "low", "volume"])
     box.finish("ok")
 
 
@@ -39,6 +40,8 @@ def _mount(app: UpwellApp) -> None:
             await pilot.press("7")
             assert app.query_one("#switcher", ContentSwitcher).current == "config"
             await pilot.press("1")
+            assert app.query_one("#switcher", ContentSwitcher).current == "research"
+            await pilot.press("2")
             assert app.query_one("#switcher", ContentSwitcher).current == "grid"
 
     asyncio.run(scenario())
@@ -58,6 +61,9 @@ def test_screens_read_a_finished_demo_run(tmp_path) -> None:
             await pilot.press("4")
             sweep = app.query_one("#sweep-table", DataTable)
             assert sweep.row_count == 2
+            await pilot.press("5")
+            models = app.query_one("#models-table", DataTable)
+            assert models.row_count >= 1
             await pilot.press("6")
             runs = app.query_one("#runs-table", DataTable)
             assert runs.row_count >= 1

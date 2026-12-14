@@ -1,5 +1,17 @@
-"""Models and forecasters: feature contracts, estimator registry. No framework imports."""
+"""Models: feature contracts, the estimator registry and forecasts."""
 
 from __future__ import annotations
 
-__all__: list[str] = []
+from .contract import FeatureContract
+from .forecast import forecast_series
+from .linear import fit_ridge, predict_rows
+from .registry import ESTIMATORS, ModelRecord
+
+__all__ = [
+    "ESTIMATORS",
+    "FeatureContract",
+    "ModelRecord",
+    "fit_ridge",
+    "forecast_series",
+    "predict_rows",
+]

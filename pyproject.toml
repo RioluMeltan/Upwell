@@ -40,6 +40,7 @@ quant = ["scipy>=1.11", "statsmodels>=0.14"]
 engines = ["vectorbt>=0.26", "backtrader>=1.9"]
 models = ["xgboost>=2.0", "lightgbm>=4.3", "scikit-learn>=1.4"]
 forecast = ["prophet>=1.1"]
+sentiment = ["transformers>=4.40", "torch>=2.2"]
 agent = ["openai>=1.30", "langgraph>=0.2", "langchain-core>=0.3", "keyring>=24"]
 # PEP 621 has no self-referential extras; `all` restates the matrix.
 all = [
@@ -51,6 +52,7 @@ all = [
   "vectorbt>=0.26", "backtrader>=1.9",
   "xgboost>=2.0", "lightgbm>=4.3", "scikit-learn>=1.4",
   "prophet>=1.1",
+  "transformers>=4.40", "torch>=2.2",
   "openai>=1.30", "langgraph>=0.2", "langchain-core>=0.3", "keyring>=24",
 ]
 
@@ -76,7 +78,7 @@ dev = [
 packages = ["src/upwell"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
+include = ["src", "tests", "scripts", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -95,6 +97,8 @@ src = ["src", "tests"]
 extend-exclude = [
   "src/upwell/tui/widgets/animated_logo.py",
   "src/upwell/tui/tempCodeRunnerFile.py",
+  "src/upwell/rag/ingest.py",
+  "src/upwell/rag/embed.py",
 ]
 
 [tool.ruff.lint]

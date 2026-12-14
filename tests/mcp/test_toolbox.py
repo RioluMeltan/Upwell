@@ -104,6 +104,53 @@ def test_sweep_records_every_trial_and_deflates(box) -> None:
     assert [row["trial"] for row in trials] == [0, 1, 2]
 
 
+def test_backtest_carries_null_models_beside_the_result(box) -> None:
+    bars = box.bars(["SPY"], "2024-01-01", "2024-12-31", AS_OF)
+    result = box.backtest(bars["id"], params={"lookback": 20})["result"]
+    assert set(result["nulls"]) == {"buy_and_hold", "lagged_signal", "shuffled_entry"}
+    assert all("sharpe" in null for null in result["nulls"].values())
+
+
+def test_event_engine_runs_clean_and_refuses_the_leaky_strategy(box) -> None:
+    import pytest
+
+    from upwell.domain.core.errors import LookAheadError
+
+    bars = box.bars(["SPY"], "2024-01-01", "2024-06-30", "2024-06-30T21:00:00Z")
+    clean = box.backtest(bars["id"], engine="event", params={"lookback": 20})
+    assert clean["result"]["spec"]["engine"] == "event"
+    with pytest.raises(LookAheadError):
+        box.backtest(
+            bars["id"], engine="event", strategy="momentum_next_close", params={"lookback": 20}
+        )
+
+
+def test_leakage_check_passes_on_clean_data(box) -> None:
+    bars = box.bars(["SPY"], "2024-01-01", "2024-12-31", AS_OF)
+    report = box.leakage_check(bars["id"])
+    assert report["passed"] is True
+    assert all(check["passed"] for check in report["checks"])
+    assert {check["name"] for check in report["checks"]} >= {
+        "future_read_blocked",
+        "clean_event_run",
+    }
+
+
+def test_walkforward_returns_windows_and_a_stitched_result(box) -> None:
+    bars = box.bars(["SPY"], "2024-01-01", "2024-12-31", AS_OF)
+    outcome = box.walkforward(bars["id"], {"lookback": [5, 20]}, windows=3)
+    assert len(outcome["windows"]) == 3
+    assert outcome["n_trials"] == 6
+    assert outcome["result"]["spec"]["engine"] == "walkforward"
+    assert outcome["result"]["metrics"]["dsr"] is not None
+
+
+def test_limits_reports_the_floor_and_refusals(box) -> None:
+    report = box.limits()
+    assert report["resolution"]["annualisation"] == {"equity": 252, "crypto": 365}
+    assert any("HFT" in refusal for refusal in report["refusals"])
+
+
 def test_finish_records_the_run(box) -> None:
     bars = box.bars(["SPY"], "2024-01-01", "2024-01-31", AS_OF)
     finished = box.finish("ok")

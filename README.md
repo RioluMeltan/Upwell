@@ -6,8 +6,10 @@ than asking a bag of vendor tools for opinions.
 
 MIT. `uv`-installable. No account, no telemetry.
 
-**Status:** phase 1 ships (substrate, demo, CLI, TUI frame, agent graph, sweep).
-The design set is kept out of git; `docs/` is the working spec.
+**Status:** phases 1–3 ship: substrate + demo + CLI/TUI + agent graph, honest
+evaluation (sweep, walkforward, event engine, leakage probes, null models,
+limits) and text (news/web/social, sentiment with publication lag, cited
+knowledge retrieval).
 
 ## Quickstart (offline, no keys)
 
@@ -106,7 +108,7 @@ and where the current key came from.
 `upwell tui` — fixed branding plate with the animated castle, one-line status
 strips, a 2×2 delegation grid, and workspaces:
 
-- `1`/`2` grid · `3` Backtest · `4` Sweep · `6` Runs · `7` Config
+- `1` Research · `2` grid · `3` Backtest · `4` Sweep · `6` Runs · `7` Config
 - `Esc` back · `q` quit · `Tab` to the prompt
 
 Every number is a door: run ids, artifact hashes and the call that produced them
@@ -117,6 +119,72 @@ are one keypress apart.
 `upwell sweep` records every trial, writes the trials table, and reports the
 winner deflated for the whole grid (`n_trials` is in the result). A 3.1 Sharpe
 that was the best of 400 is not a 3.1 Sharpe.
+
+Every backtest also carries null models (buy-and-hold, lagged signal, shuffled
+entry). `upwell walkforward` re-optimises per window and stitches one
+out-of-sample curve. `upwell leakage_check` runs the future-read and clean-run
+probes; the event engine refuses a strategy that tries to read past `as_of`.
+`upwell limits` and `upwell bench` report the measured floor and the refusals.
+
+## First run
+
+The first time you run bare `upwell` in a terminal, a setup wizard asks what to
+install, offers to run the exact `uv tool install "upwell[...]"` command, and can
+install an essential/standard/all corpus. It records the choices in
+`~/.upwell/setup.json`; rerun it with `upwell setup`, or skip it with
+`UPWELL_SKIP_SETUP=1` / `upwell --no-setup`. Non-interactive runs and scripts
+never trigger it.
+
+## Install profiles
+
+```bash
+upwell install corpus --essential   # statsmodels + NIST: the core maths/stats set
+upwell install corpus --standard    # + scikit-learn user guide
+upwell install corpus --all         # + SEC EDGAR access docs
+upwell install corpus --source nist --source statsmodels   # custom set
+```
+
+The installer runs `scripts/ingest_corpus.py` and then the hashing embedder; the
+corpus and index stay out of git. `--no-embed` skips vectorisation, `--limit N`
+caps documents per source.
+
+## Text and knowledge
+
+```bash
+upwell news --query "SPY earnings" --limit 20
+upwell web_fetch --url https://example.com
+upwell social --query SPY --sites reddit bluesky
+upwell sentiment --items <news_artifact_id> --as-of 2024-12-31T23:59:59Z
+upwell backtest --data <bars_id> --strategy news_signal \
+  --params '{"scores": "<sentiment_id>", "lag_sessions": 1}'
+upwell knowledge --query "robust standard errors"
+```
+
+News, web and social items are timestamped (undated items are dropped).
+Sentiment is batched and filtered to `published_at <= as_of`; the default
+`lexicon` model is offline, `finbert` is optional via the `[sentiment]` extra.
+The `news_signal` backtest takes an explicit publication lag, so the honest and
+misaligned runs can be reported side by side.
+
+`knowledge` retrieves from the corpus under `rag/` with hybrid hashing + BM25
+scoring, cites `[source §section]`, caps `k` at 10, and never returns text for
+sources marked `text_indexed: false` (they are returned only as references).
+Build the corpus with the install profiles above; the corpus and index stay out
+of git.
+
+## Models
+
+```bash
+upwell fit --data <bars_id> --features open high low volume --target close
+upwell predict --model-id <mdl_id> --data <bars_id>
+upwell forecast --data <bars_id> --horizon 20
+```
+
+`fit` records a feature contract whose **column order is load-bearing**.
+`predict` validates the incoming artifact against it and raises a contract error
+on a reorder or a missing feature instead of returning confident wrong numbers.
+`forecast` returns the one `upwell.forecast.v1` envelope with rolling-origin
+metrics and 0.1/0.5/0.9 quantiles. Workspace `5` shows the model registry.
 
 ## Skills and knowledge
 

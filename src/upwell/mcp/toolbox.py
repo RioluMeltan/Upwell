@@ -7,29 +7,45 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from upwell.assets.demo_data import install_demo, load_instruments
 from upwell.config import Config
-from upwell.domain.core.artifact import Artifact, ArtifactStore
+from upwell.domain.core.artifact import Artifact, ArtifactStore, Provenance
 from upwell.domain.core.clock import Clock, SystemClock
 from upwell.domain.core.errors import (
     ArtifactNotFound,
     ConfigError,
     InstrumentNotFound,
+    LookAheadError,
 )
-from upwell.domain.core.hashing import sha256_file
+from upwell.domain.core.hashing import hash_value, sha256_file
+from upwell.domain.core.ids import new_model_id
 from upwell.domain.core.ledger import Ledger, Run, RunStatus
-from upwell.domain.core.tables import read_table_rows
+from upwell.domain.core.result import Result
+from upwell.domain.core.tables import read_table_rows, write_table_artifact
 from upwell.domain.data.calendar import VenueCalendar
 from upwell.domain.data.instruments import AssetClass, Instrument, InstrumentMaster
+from upwell.domain.data.sources import text as text_sources
 from upwell.domain.data.sources.binance import BinanceSource
 from upwell.domain.data.sources.fixture import FixtureSource
 from upwell.domain.data.store import LakeStore
+from upwell.domain.engines.event import event_backtest
+from upwell.domain.engines.news import news_backtest
 from upwell.domain.engines.sweep import sweep_grid
-from upwell.domain.engines.vector import vector_backtest
+from upwell.domain.engines.vector import prepare_portfolio, vector_backtest
+from upwell.domain.engines.walkforward import walkforward_grid
+from upwell.domain.knowledge import retrieve
+from upwell.domain.models.contract import FeatureContract
+from upwell.domain.models.forecast import forecast_series
+from upwell.domain.models.linear import fit_ridge, predict_rows
+from upwell.domain.models.registry import ESTIMATORS, ModelRecord
 from upwell.domain.quant.costs import CostModel
+from upwell.domain.quant.metrics import summarise
+from upwell.domain.quant.sentiment import score_items
+from upwell.limits import limits_report
 
 
 class Toolbox:
@@ -59,6 +75,7 @@ class Toolbox:
         self._stores: dict[str, ArtifactStore] = {}
         self.calls = 0
         self.artifact_ids: list[str] = []
+        self.text_fetch: Any | None = None
 
     @property
     def run(self) -> Run:
@@ -263,6 +280,36 @@ class Toolbox:
             min_ticket=float(self.config.get("costs.min_ticket")),
         )
 
+    def _with_nulls(
+        self,
+        result: Result,
+        rows: Sequence[dict[str, Any]],
+        strategy: str,
+        params: dict[str, Any],
+        model: CostModel,
+        annualisation: int,
+        seed: int,
+        n_trials: int = 1,
+    ) -> Result:
+        if strategy not in {"momentum", "buy_and_hold"}:
+            return result
+        nulls: dict[str, Any] = {}
+        for name in ("buy_and_hold", "lagged_signal", "shuffled_entry"):
+            prepared = prepare_portfolio(rows, strategy=name, params=params, costs=model, seed=seed)
+            metrics = summarise(
+                prepared.returns,
+                annualisation,
+                turnover=prepared.turnover,
+                cost_returns=prepared.costs,
+                n_trials=n_trials,
+            )
+            nulls[name] = {
+                key: metrics[key]
+                for key in ("sharpe", "cagr", "max_dd", "total_return", "cost_drag_ann")
+            }
+            nulls[name]["n_trades"] = sum(len(item["trades"]) for item in prepared.per_instrument)
+        return replace(result, nulls=nulls)
+
     def backtest(
         self,
         data: str,
@@ -272,23 +319,62 @@ class Toolbox:
         engine: str = "vector",
         seed: int | None = None,
     ) -> dict[str, Any]:
-        if engine != "vector":
-            raise ValueError("phase 1 ships engine='vector' only")
+        if engine not in {"vector", "event"}:
+            raise ValueError("engine must be 'vector' or 'event'")
         source_store, bars_artifact = self._find(data)
         rows = read_table_rows(source_store, bars_artifact)
         if not rows:
             raise ValueError(f"artifact {data} contains no rows")
         annualisation = self._annualisation_for(rows)
         model = self._cost_model(costs)
-        result = vector_backtest(
-            rows,
-            store=self.store,
-            strategy=strategy,
-            params=params,
-            costs=model,
-            annualisation=annualisation,
-            seed=int(seed if seed is not None else self.config.get("demo.seed")),
-            data_hash=bars_artifact.provenance.data_hash or bars_artifact.sha256,
+        seed_value = int(seed if seed is not None else self.config.get("demo.seed"))
+        data_hash = bars_artifact.provenance.data_hash or bars_artifact.sha256
+        if strategy == "news_signal":
+            scores_id = (params or {}).get("scores")
+            if not scores_id:
+                raise ValueError("news_signal requires params['scores'] (a sentiment artifact id)")
+            score_store, score_artifact = self._find(str(scores_id))
+            scores = read_table_rows(score_store, score_artifact)
+            options = dict(params or {})
+            result = news_backtest(
+                rows,
+                scores,
+                store=self.store,
+                lag_sessions=int(options.get("lag_sessions", 1)),
+                threshold=float(options.get("threshold", 0.0)),
+                costs=model,
+                annualisation=annualisation,
+                seed=seed_value,
+                data_hash=data_hash,
+            )
+            report = self.store.write_json(result.to_dict(), kind="report", name="result")
+            self.calls += 1
+            self.artifact_ids.extend([result.equity, result.trades, result.positions, report.id])
+            return {"result": result.to_dict(), "result_artifact": report.id}
+        if engine == "event":
+            result = event_backtest(
+                rows,
+                store=self.store,
+                strategy=strategy,
+                params=params,
+                costs=model,
+                annualisation=annualisation,
+                seed=seed_value,
+                data_hash=data_hash,
+            )
+        else:
+            result = vector_backtest(
+                rows,
+                store=self.store,
+                strategy=strategy,
+                params=params,
+                costs=model,
+                annualisation=annualisation,
+                seed=seed_value,
+                data_hash=data_hash,
+            )
+        result = self._with_nulls(
+            result, rows, strategy, dict(params or {}), model, annualisation, seed_value
         )
         report = self.store.write_json(result.to_dict(), kind="report", name="result")
         self.calls += 1
@@ -310,6 +396,7 @@ class Toolbox:
             raise ValueError(f"artifact {data} contains no rows")
         annualisation = self._annualisation_for(rows)
         model = self._cost_model(costs)
+        seed_value = int(seed if seed is not None else self.config.get("demo.seed"))
         outcome = sweep_grid(
             rows,
             store=self.store,
@@ -317,12 +404,22 @@ class Toolbox:
             param_space=param_space,
             costs=model,
             annualisation=annualisation,
-            seed=int(seed if seed is not None else self.config.get("demo.seed")),
+            seed=seed_value,
             data_hash=bars_artifact.provenance.data_hash or bars_artifact.sha256,
             objective=objective,
         )
+        best_result = self._with_nulls(
+            outcome.result,
+            rows,
+            strategy,
+            dict(outcome.best["params"]),
+            model,
+            annualisation,
+            seed_value,
+            outcome.n_trials,
+        )
         report = self.store.write_json(
-            outcome.result.to_dict(), kind="report", name="sweep_best_result"
+            best_result.to_dict(), kind="report", name="sweep_best_result"
         )
         self.calls += 1
         self.artifact_ids.extend(
@@ -330,18 +427,420 @@ class Toolbox:
                 outcome.trials_artifact.id,
                 outcome.leaderboard_artifact.id,
                 report.id,
-                outcome.result.equity,
-                outcome.result.trades,
-                outcome.result.positions,
+                best_result.equity,
+                best_result.trades,
+                best_result.positions,
             ]
         )
         return {
-            "best": outcome.result.to_dict(),
+            "best": best_result.to_dict(),
             "trials": outcome.trials_artifact.to_dict(),
             "leaderboard": outcome.leaderboard_artifact.to_dict(),
             "n_trials": outcome.n_trials,
             "objective": outcome.objective,
         }
+
+    def walkforward(
+        self,
+        data: str,
+        param_space: dict[str, list[Any]],
+        strategy: str = "momentum",
+        windows: int = 4,
+        costs: dict[str, Any] | CostModel | None = None,
+        seed: int | None = None,
+    ) -> dict[str, Any]:
+        source_store, bars_artifact = self._find(data)
+        rows = read_table_rows(source_store, bars_artifact)
+        if not rows:
+            raise ValueError(f"artifact {data} contains no rows")
+        annualisation = self._annualisation_for(rows)
+        model = self._cost_model(costs)
+        seed_value = int(seed if seed is not None else self.config.get("demo.seed"))
+        outcome = walkforward_grid(
+            rows,
+            store=self.store,
+            strategy=strategy,
+            param_space=param_space,
+            windows=windows,
+            costs=model,
+            annualisation=annualisation,
+            seed=seed_value,
+            data_hash=bars_artifact.provenance.data_hash or bars_artifact.sha256,
+        )
+        result = self._with_nulls(
+            outcome.result,
+            rows,
+            strategy,
+            dict(outcome.result.strategy["params"]),
+            model,
+            annualisation,
+            seed_value,
+            outcome.n_trials,
+        )
+        report = self.store.write_json(result.to_dict(), kind="report", name="walkforward_result")
+        self.calls += 1
+        self.artifact_ids.extend([result.equity, result.trades, result.positions, report.id])
+        return {
+            "result": result.to_dict(),
+            "windows": outcome.windows,
+            "n_trials": outcome.n_trials,
+            "result_artifact": report.id,
+        }
+
+    def leakage_check(
+        self,
+        data: str,
+        strategy: str = "momentum",
+        params: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        source_store, bars_artifact = self._find(data)
+        rows = read_table_rows(source_store, bars_artifact)
+        if not rows:
+            raise ValueError(f"artifact {data} contains no rows")
+        annualisation = self._annualisation_for(rows)
+        model = self._cost_model(None)
+        seed_value = int(self.config.get("demo.seed"))
+        options = dict(params or {"lookback": 20})
+        checks: list[dict[str, Any]] = []
+
+        try:
+            event_backtest(
+                rows,
+                store=self.store,
+                strategy="momentum_next_close",
+                params=options,
+                costs=model,
+                annualisation=annualisation,
+                seed=seed_value,
+            )
+            checks.append(
+                {
+                    "name": "future_read_blocked",
+                    "passed": False,
+                    "detail": "the leaky strategy ran; the guard failed",
+                }
+            )
+        except LookAheadError as exc:
+            checks.append({"name": "future_read_blocked", "passed": True, "detail": str(exc)})
+
+        try:
+            clean = event_backtest(
+                rows,
+                store=self.store,
+                strategy=strategy,
+                params=options,
+                costs=model,
+                annualisation=annualisation,
+                seed=seed_value,
+                data_hash=bars_artifact.provenance.data_hash or bars_artifact.sha256,
+            )
+            self.artifact_ids.extend([clean.equity, clean.trades, clean.positions])
+            checks.append(
+                {
+                    "name": "clean_event_run",
+                    "passed": True,
+                    "detail": f"trades={clean.metrics['n_trades']}",
+                }
+            )
+        except Exception as exc:  # a failed clean run is a finding, not a crash
+            checks.append({"name": "clean_event_run", "passed": False, "detail": str(exc)})
+
+        try:
+            prepared = prepare_portfolio(
+                rows, strategy="lagged_signal", params=options, costs=model, seed=seed_value
+            )
+            checks.append(
+                {
+                    "name": "null_models_computable",
+                    "passed": bool(prepared.returns),
+                    "detail": "lagged_signal produced returns",
+                }
+            )
+        except Exception as exc:
+            checks.append({"name": "null_models_computable", "passed": False, "detail": str(exc)})
+
+        passed = all(check["passed"] for check in checks)
+        report = self.store.write_json(
+            {"strategy": strategy, "checks": checks, "passed": passed},
+            kind="report",
+            name="leakage_report",
+        )
+        self.calls += 1
+        self.artifact_ids.append(report.id)
+        return {
+            "strategy": strategy,
+            "checks": checks,
+            "passed": passed,
+            "report": report.to_dict(),
+        }
+
+    def limits(self) -> dict[str, Any]:
+        return limits_report(self.root)
+
+    def knowledge(
+        self,
+        query: str,
+        k: int = 6,
+        filters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        rag_root = Path(str(self.config.get("rag.root")))
+        if not rag_root.is_absolute():
+            rag_root = self.root / rag_root
+        result = retrieve(query, rag_root=rag_root, k=k, filters=filters)
+        artifact = self.store.write_json(result, kind="report", name="knowledge")
+        self.calls += 1
+        self.artifact_ids.append(artifact.id)
+        return {**result, "artifact": artifact.to_dict()}
+
+    def news(
+        self,
+        query: str,
+        since: str | None = None,
+        until: str | None = None,
+        sources: Sequence[str] | None = None,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        rows = text_sources.news(
+            query,
+            since=since,
+            until=until,
+            limit=limit,
+            fetch=self.text_fetch,
+        )
+        artifact = write_table_artifact(
+            self.store,
+            rows,
+            name="news",
+            provenance=Provenance(
+                tool="news",
+                args={
+                    "query": query,
+                    "since": since,
+                    "until": until,
+                    "sources": list(sources or ["google-news"]),
+                    "limit": limit,
+                },
+            ),
+        )
+        self._record(artifact)
+        return artifact.to_dict()
+
+    def web_fetch(self, url: str, extract: str = "main") -> dict[str, Any]:
+        result = text_sources.web_fetch(url, extract=extract, fetch=self.text_fetch)
+        artifact = self.store.write_json(result, kind="report", name="web_fetch")
+        self.calls += 1
+        self.artifact_ids.append(artifact.id)
+        return {**result, "artifact": artifact.to_dict()}
+
+    def social(
+        self,
+        query: str,
+        sites: Sequence[str] | None = None,
+        since: str | None = None,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        result = text_sources.social(
+            query,
+            sites=sites,
+            since=since,
+            limit=limit,
+            fetch=self.text_fetch,
+        )
+        artifact = write_table_artifact(
+            self.store,
+            result["items"],
+            name="social",
+            provenance=Provenance(
+                tool="social",
+                args={
+                    "query": query,
+                    "sites": list(sites or ["reddit"]),
+                    "since": since,
+                    "limit": limit,
+                },
+            ),
+        )
+        self._record(artifact)
+        return {
+            "artifact": artifact.to_dict(),
+            "errors": result["errors"],
+            "count": len(result["items"]),
+        }
+
+    def sentiment(
+        self,
+        items: str | Sequence[dict[str, Any]],
+        model: str = "lexicon",
+        relevance: str = "none",
+        threshold: float = 0.0,
+        as_of: str | None = None,
+    ) -> dict[str, Any]:
+        if isinstance(items, str):
+            source_store, source_artifact = self._find(items)
+            rows = read_table_rows(source_store, source_artifact)
+        else:
+            rows = list(items)
+        scored = score_items(
+            rows,
+            model=model,
+            relevance=relevance,
+            threshold=threshold,
+            as_of=as_of,
+        )
+        artifact = write_table_artifact(
+            self.store,
+            scored,
+            name="sentiment",
+            provenance=Provenance(
+                tool="sentiment",
+                args={
+                    "model": model,
+                    "relevance": relevance,
+                    "threshold": threshold,
+                    "as_of": as_of,
+                },
+            ),
+        )
+        self._record(artifact)
+        return {"artifact": artifact.to_dict(), "rows": len(scored)}
+
+    def fit(
+        self,
+        data: str,
+        features: Sequence[str],
+        target: str = "close",
+        estimator: str = "ridge",
+        params: dict[str, Any] | None = None,
+        seed: int | None = None,
+    ) -> dict[str, Any]:
+        if estimator not in ESTIMATORS:
+            raise ConfigError(f"unknown estimator {estimator!r}; known: {sorted(ESTIMATORS)}")
+        if estimator != "ridge":
+            raise ConfigError(
+                f"estimator {estimator!r} is not built in this cut; use ridge "
+                "or install the [models] extra and extend the registry"
+            )
+        source_store, data_artifact = self._find(data)
+        rows = read_table_rows(source_store, data_artifact)
+        if not rows:
+            raise ValueError(f"artifact {data} contains no rows")
+        features = list(features)
+        if not features:
+            raise ConfigError("fit requires at least one feature")
+        options = dict(params or {})
+        seed_value = int(seed if seed is not None else self.config.get("demo.seed"))
+        fitted = fit_ridge(
+            rows,
+            features=features,
+            target=target,
+            alpha=float(options.get("alpha", 1.0)),
+            standardize=bool(options.get("standardize", True)),
+            test_fraction=float(options.get("test_fraction", 0.2)),
+        )
+        model_id = new_model_id()
+        weights = self.store.write_json(
+            {key: fitted[key] for key in ("intercept", "coef", "means", "stds", "transform")},
+            kind="report",
+            name=f"model_weights_{model_id}",
+        )
+        contract = FeatureContract(
+            names=tuple(features), dtypes={name: "float64" for name in features}
+        )
+        record = ModelRecord(
+            model_id=model_id,
+            estimator="ridge",
+            artifact=weights.id,
+            feature_contract=contract,
+            target={"name": target},
+            train={
+                "start": fitted["train_start"],
+                "end": fitted["train_end"],
+                "n_obs": fitted["metrics"]["n_train"],
+                "cv": "holdout",
+            },
+            params={"alpha": float(options.get("alpha", 1.0))},
+            seed=seed_value,
+            metrics=fitted["metrics"],
+            provenance={
+                "data_hash": data_artifact.provenance.data_hash or data_artifact.sha256,
+                "code_hash": hash_value({"library": "upwell.domain.models.linear", "version": 1}),
+            },
+        )
+        record_artifact = self.store.write_json(
+            record.to_dict(), kind="report", name=f"model_{model_id}"
+        )
+        self.calls += 1
+        self.artifact_ids.extend([weights.id, record_artifact.id])
+        return {
+            "model_id": model_id,
+            "model": record.to_dict(),
+            "model_artifact": record_artifact.to_dict(),
+            "weights_artifact": weights.to_dict(),
+        }
+
+    def _find_model(self, model_id: str) -> tuple[ArtifactStore, ModelRecord, dict[str, Any]]:
+        for run in reversed(self.ledger.list()):
+            if self._store is not None and run.run_id == self.run.run_id:
+                store = self._store
+            else:
+                store = self._stores.get(run.run_id)
+                if store is None:
+                    store = ArtifactStore(run.run_id, self.root, clock=self.clock)
+                    self._stores[run.run_id] = store
+            for artifact in reversed(store.list()):
+                if not artifact.path.endswith(".json"):
+                    continue
+                payload = store.read_json(artifact.id)
+                if isinstance(payload, dict) and payload.get("model_id") == model_id:
+                    record = ModelRecord.from_dict(payload)
+                    return store, record, store.read_json(record.artifact)
+        raise ConfigError(f"model not found: {model_id}")
+
+    def predict(self, model_id: str, data: str) -> dict[str, Any]:
+        _, record, weights = self._find_model(model_id)
+        source_store, data_artifact = self._find(data)
+        rows = read_table_rows(source_store, data_artifact)
+        if not rows:
+            raise ValueError(f"artifact {data} contains no rows")
+        columns = data_artifact.columns or list(rows[0])
+        record.feature_contract.validate(columns)
+        predictions = predict_rows(rows, contract=record.feature_contract, weights=weights)
+        artifact = write_table_artifact(self.store, predictions, name="predictions")
+        self.calls += 1
+        self.artifact_ids.append(artifact.id)
+        return {
+            "model_id": model_id,
+            "predictions": artifact.to_dict(),
+            "rows": len(predictions),
+            "features": list(record.feature_contract.names),
+        }
+
+    def forecast(
+        self,
+        data: str,
+        column: str = "close",
+        horizon: int = 20,
+        model: str = "naive",
+        mode: str = "rolling",
+        quantiles: bool = True,
+        as_of: str | None = None,
+    ) -> dict[str, Any]:
+        source_store, data_artifact = self._find(data)
+        rows = read_table_rows(source_store, data_artifact)
+        if as_of:
+            rows = [row for row in rows if str(row.get("ts", ""))[:10] <= as_of[:10]]
+        result = forecast_series(
+            rows,
+            column=column,
+            horizon=horizon,
+            model=model,
+            mode=mode,
+            quantiles=quantiles,
+        )
+        artifact = self.store.write_json(result, kind="report", name="forecast")
+        self.calls += 1
+        self.artifact_ids.append(artifact.id)
+        return {"forecast": result, "artifact": artifact.to_dict()}
 
     def execute(
         self,

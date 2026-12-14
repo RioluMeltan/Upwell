@@ -47,6 +47,17 @@ def _minimal_argv(name: str) -> list[str]:
         "exec": ["exec", "--code", "print(1)"],
         "backtest": ["backtest", "--data", "art_x"],
         "sweep": ["sweep", "--data", "art_x", "--params", '{"lookback":[10,20]}'],
+        "walkforward": ["walkforward", "--data", "art_x", "--params", '{"lookback":[10,20]}'],
+        "leakage_check": ["leakage_check", "--data", "art_x"],
+        "limits": ["limits"],
+        "news": ["news", "--query", "SPY"],
+        "web_fetch": ["web_fetch", "--url", "https://example.com"],
+        "social": ["social", "--query", "SPY"],
+        "knowledge": ["knowledge", "--query", "OLS"],
+        "sentiment": ["sentiment", "--items", "art_x", "--as-of", "2024-12-31T21:00:00Z"],
+        "fit": ["fit", "--data", "art_x", "--features", "open", "high"],
+        "predict": ["predict", "--model-id", "mdl_x", "--data", "art_x"],
+        "forecast": ["forecast", "--data", "art_x"],
     }[name]
 
 

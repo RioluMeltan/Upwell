@@ -7,6 +7,7 @@ model on every position change. No clock, no randomness, no data reads.
 
 from __future__ import annotations
 
+import random
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -19,7 +20,12 @@ from upwell.domain.core.tables import write_table_artifact
 from upwell.domain.quant.costs import CostModel
 from upwell.domain.quant.metrics import summarise
 
-_STRATEGIES = {"momentum", "buy_and_hold"}
+_STRATEGIES = {
+    "momentum",
+    "buy_and_hold",
+    "lagged_signal",
+    "shuffled_entry",
+}
 _STRATEGY_HASH = hash_value({"library": "upwell.engines.vector", "version": 1})
 
 
@@ -28,7 +34,12 @@ def _ts(row: Mapping[str, Any]) -> str:
     return str(value.isoformat()) if hasattr(value, "isoformat") else str(value)
 
 
-def _signal(strategy: str, closes: Sequence[float], params: Mapping[str, Any]) -> list[float]:
+def _signal(
+    strategy: str,
+    closes: Sequence[float],
+    params: Mapping[str, Any],
+    seed: int = 8123,
+) -> list[float]:
     count = len(closes)
     if strategy == "buy_and_hold":
         return [1.0] * count
@@ -39,7 +50,14 @@ def _signal(strategy: str, closes: Sequence[float], params: Mapping[str, Any]) -
     for index in range(lookback, count):
         raw[index] = 1.0 if closes[index] > closes[index - lookback] else 0.0
     # A signal observed at the close of bar i-1 is the position held into bar i.
-    return [0.0] + raw[:-1]
+    positions = [0.0] + raw[:-1]
+    if strategy == "lagged_signal":
+        return [0.0] + positions[:-1]
+    if strategy == "shuffled_entry":
+        shuffled = positions[:]
+        random.Random(seed).shuffle(shuffled)
+        return shuffled
+    return positions
 
 
 def _instrument(
@@ -47,11 +65,12 @@ def _instrument(
     strategy: str,
     params: Mapping[str, Any],
     costs: CostModel,
+    seed: int = 8123,
 ) -> dict[str, Any]:
     ordered = sorted(rows, key=_ts)
     timestamps = [_ts(row) for row in ordered]
     closes = [float(row["close"]) for row in ordered]
-    positions = _signal(strategy, closes, params)
+    positions = _signal(strategy, closes, params, seed)
     count = len(ordered)
     warnings: list[str] = []
     if strategy == "momentum" and count <= int(params.get("lookback", 20)):
@@ -72,7 +91,8 @@ def _instrument(
         if change == 0:
             continue
         side = "buy" if change > 0 else "sell"
-        bps = costs.cost_bps(side, notional=1.0)
+        adv = float(ordered[index].get("volume") or 0.0) or None
+        bps = costs.cost_bps(side, notional=1.0, adv=adv)
         cost = bps / 10_000.0 * abs(change)
         cost_returns[index] += cost
         direction = 1.0 if side == "buy" else -1.0
@@ -96,7 +116,8 @@ def _instrument(
 
     # A backtest ends flat: the last position is liquidated at the final close.
     if positions and positions[-1] > 0:
-        bps = costs.cost_bps("sell", notional=1.0)
+        adv = float(ordered[-1].get("volume") or 0.0) or None
+        bps = costs.cost_bps("sell", notional=1.0, adv=adv)
         cost = bps / 10_000.0 * positions[-1]
         cost_returns[-1] += cost
         trades.append(
@@ -144,6 +165,7 @@ def prepare_portfolio(
     strategy: str,
     params: Mapping[str, Any],
     costs: CostModel,
+    seed: int = 8123,
 ) -> PortfolioRun:
     """Everything a sweep needs: portfolio returns, costs and turnover, no artifacts."""
     if strategy not in _STRATEGIES:
@@ -154,7 +176,7 @@ def prepare_portfolio(
     for row in bars:
         grouped[str(row["instrument_id"])].append(dict(row))
 
-    per_instrument = [_instrument(rows, strategy, params, costs) for rows in grouped.values()]
+    per_instrument = [_instrument(rows, strategy, params, costs, seed) for rows in grouped.values()]
     common = sorted(set.intersection(*(set(item["ts"]) for item in per_instrument)))
     warnings = [warning for item in per_instrument for warning in item["warnings"]]
     if any(len(item["ts"]) != len(common) for item in per_instrument):
@@ -214,7 +236,7 @@ def vector_backtest(
     options = dict(params or {})
     model = costs or CostModel()
 
-    prepared = prepare_portfolio(bars, strategy=strategy, params=options, costs=model)
+    prepared = prepare_portfolio(bars, strategy=strategy, params=options, costs=model, seed=seed)
     per_instrument = prepared.per_instrument
     common = prepared.common
     maps = prepared.maps
