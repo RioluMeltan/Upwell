@@ -6,6 +6,7 @@ from .costs import CostModel
 from .metrics import (
     cagr,
     calmar,
+    deflated_sharpe,
     equity_curve,
     hit_rate,
     max_drawdown,
@@ -23,6 +24,7 @@ __all__ = [
     "CostModel",
     "cagr",
     "calmar",
+    "deflated_sharpe",
     "equity_curve",
     "hit_rate",
     "max_drawdown",

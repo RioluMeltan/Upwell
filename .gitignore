@@ -20,10 +20,8 @@
 # exists; the fetched corpus, chunks and index stay ignored forever.
 /rag/
 
-# The README is currently a design index rather than a product README, and its
-# links point into docs/. Replace it with the real quickstart at phase 1, then
-# remove this line.
-/README.md
+# The README is the product quickstart. (The design set is kept out of git;
+# this file replaces the old design index now that phase 1 ships.)
 
 # ── runtime output — results are never committed ────────────────────────────
 # Root-anchored: `data/` would also match src/upwell/domain/data/ and drop the

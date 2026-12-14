@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from dataclasses import dataclass
@@ -17,6 +18,17 @@ DEFAULTS: dict[str, Any] = {
     "agent.model": "deepseek-v3",
     "agent.max_workers": 4,
     "agent.max_turns": 8,
+    "model.provider": "openai",
+    "model.name": "gpt-4o-mini",
+    "model.base_url": "",
+    "model.api_key_env": "",
+    "model.temperature": 0.2,
+    "model.max_tokens": 1200,
+    "model.plan_model": "",
+    "model.summary_model": "",
+    "model.score_model": "",
+    "data.feed": "demo",
+    "data.binance_base_url": "https://data-api.binance.vision",
     "tools.enabled": ["bars", "calendar", "artifact", "exec", "backtest", "delegate"],
     "costs.commission_bps": 0.5,
     "costs.spread_bps": 1.0,
@@ -34,6 +46,11 @@ ENV_KEYS: dict[str, str] = {
     "UPWELL_RUNS_ROOT": "runs.root",
     "UPWELL_MODEL": "agent.model",
     "UPWELL_MAX_WORKERS": "agent.max_workers",
+    "UPWELL_MODEL_PROVIDER": "model.provider",
+    "UPWELL_MODEL_NAME": "model.name",
+    "UPWELL_MODEL_BASE_URL": "model.base_url",
+    "UPWELL_MODEL_API_KEY_ENV": "model.api_key_env",
+    "UPWELL_FEED": "data.feed",
     "UPWELL_THEME": "ui.theme",
     "UPWELL_PLATE_GRAPHIC": "ui.plate.graphic",
     "UPWELL_SPREAD_BPS": "costs.spread_bps",
@@ -67,6 +84,37 @@ def _coerce(raw: str, default: Any) -> Any:
     if isinstance(default, float):
         return float(raw)
     return raw
+
+
+def _toml_scalar(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_scalar(item) for item in value) + "]"
+    return json.dumps(str(value))
+
+
+def dumps_toml(flat: dict[str, Any]) -> str:
+    """Serialize flat dotted keys back into sectioned TOML (the config file's shape)."""
+    loose: list[tuple[str, Any]] = []
+    sections: dict[str, list[tuple[str, Any]]] = {}
+    for key, value in flat.items():
+        if "." in key:
+            section, _, leaf = key.partition(".")
+            sections.setdefault(section, []).append((leaf, value))
+        else:
+            loose.append((key, value))
+    lines = [f"{key} = {_toml_scalar(value)}" for key, value in sorted(loose)]
+    if loose and sections:
+        lines.append("")
+    for index, (section, items) in enumerate(sorted(sections.items())):
+        lines.append(f"[{section}]")
+        lines.extend(f"{key} = {_toml_scalar(value)}" for key, value in sorted(items))
+        if index < len(sections) - 1:
+            lines.append("")
+    return "\n".join(lines) + "\n"
 
 
 class Config:
@@ -111,3 +159,20 @@ class Config:
         updated = dict(self._values)
         updated[key] = Value(key, value, "flag")
         return Config(updated)
+
+    def with_value(self, key: str, value: Any, *, source: str = "upwell.toml") -> Config:
+        self._value(key)
+        updated = dict(self._values)
+        updated[key] = Value(key, value, source)
+        return Config(updated)
+
+    def overrides(self) -> dict[str, Any]:
+        """Only values the user wrote into ``upwell.toml`` are persisted back."""
+        return {
+            key: value.value for key, value in self._values.items() if value.source == "upwell.toml"
+        }
+
+    def save(self, root: str | Path = ".") -> Path:
+        path = Path(root) / "upwell.toml"
+        path.write_text(dumps_toml(self.overrides()), encoding="utf-8")
+        return path

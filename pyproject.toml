@@ -40,7 +40,7 @@ quant = ["scipy>=1.11", "statsmodels>=0.14"]
 engines = ["vectorbt>=0.26", "backtrader>=1.9"]
 models = ["xgboost>=2.0", "lightgbm>=4.3", "scikit-learn>=1.4"]
 forecast = ["prophet>=1.1"]
-agent = ["openai>=1.30", "langgraph>=0.2", "langchain-core>=0.3"]
+agent = ["openai>=1.30", "langgraph>=0.2", "langchain-core>=0.3", "keyring>=24"]
 # PEP 621 has no self-referential extras; `all` restates the matrix.
 all = [
   "textual>=0.80", "rich>=13.7",
@@ -51,7 +51,7 @@ all = [
   "vectorbt>=0.26", "backtrader>=1.9",
   "xgboost>=2.0", "lightgbm>=4.3", "scikit-learn>=1.4",
   "prophet>=1.1",
-  "openai>=1.30", "langgraph>=0.2", "langchain-core>=0.3",
+  "openai>=1.30", "langgraph>=0.2", "langchain-core>=0.3", "keyring>=24",
 ]
 
 [project.scripts]

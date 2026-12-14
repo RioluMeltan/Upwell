@@ -164,12 +164,49 @@ def psr(returns: Sequence[float], periods_per_year: int) -> float | None:
     return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
 
+_EULER = 0.5772156649015329
+
+
+def deflated_sharpe(
+    returns: Sequence[float],
+    n_trials: int,
+    periods_per_year: int = 252,
+) -> float | None:
+    """Deflated Sharpe (Bailey & López de Prado): PSR against the best of N trials.
+
+    ``n_trials`` is the number of configurations tried before the winner. With
+    one trial the benchmark is zero and this equals the PSR.
+    """
+    values = _clean(returns)
+    if len(values) < 4 or n_trials < 1:
+        return None
+    deviation = statistics.stdev(values)
+    if deviation == 0:
+        return None
+    ratio = statistics.fmean(values) / deviation
+    if n_trials == 1:
+        expected_max = 0.0
+    else:
+        normal = statistics.NormalDist()
+        expected_max = (1.0 - _EULER) * normal.inv_cdf(1.0 - 1.0 / n_trials) + _EULER * (
+            normal.inv_cdf(1.0 - 1.0 / (n_trials * math.e))
+        )
+    skew = _skew(values)
+    raw_kurtosis = _kurtosis(values) + 3.0
+    variance = 1.0 - skew * ratio + ((raw_kurtosis - 1.0) / 4.0) * ratio * ratio
+    if variance <= 0:
+        return None
+    z = (ratio - expected_max) * math.sqrt(len(values) - 1) / math.sqrt(variance)
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+
+
 def summarise(
     returns: Sequence[float],
     periods_per_year: int,
     *,
     turnover: Sequence[float] | None = None,
     cost_returns: Sequence[float] | None = None,
+    n_trials: int = 1,
 ) -> dict[str, Any]:
     values = _clean(returns)
     drawdown = max_drawdown(values)
@@ -192,6 +229,6 @@ def summarise(
         "turnover_ann": turnover_ann(turnover or [], periods_per_year),
         "cost_drag_ann": cost_drag,
         "psr": psr(values, periods_per_year),
-        "dsr": None,
-        "n_trials": 1,
+        "dsr": deflated_sharpe(values, n_trials, periods_per_year) if n_trials > 1 else None,
+        "n_trials": n_trials,
     }

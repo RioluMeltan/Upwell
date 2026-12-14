@@ -14,14 +14,20 @@ from upwell.assets.demo_data import install_demo, load_instruments
 from upwell.config import Config
 from upwell.domain.core.artifact import Artifact, ArtifactStore
 from upwell.domain.core.clock import Clock, SystemClock
-from upwell.domain.core.errors import ArtifactNotFound, ConfigError, InstrumentNotFound
+from upwell.domain.core.errors import (
+    ArtifactNotFound,
+    ConfigError,
+    InstrumentNotFound,
+)
 from upwell.domain.core.hashing import sha256_file
 from upwell.domain.core.ledger import Ledger, Run, RunStatus
 from upwell.domain.core.tables import read_table_rows
 from upwell.domain.data.calendar import VenueCalendar
 from upwell.domain.data.instruments import AssetClass, Instrument, InstrumentMaster
+from upwell.domain.data.sources.binance import BinanceSource
 from upwell.domain.data.sources.fixture import FixtureSource
 from upwell.domain.data.store import LakeStore
+from upwell.domain.engines.sweep import sweep_grid
 from upwell.domain.engines.vector import vector_backtest
 from upwell.domain.quant.costs import CostModel
 
@@ -49,6 +55,7 @@ class Toolbox:
         self._run: Run | None = None
         self._store: ArtifactStore | None = None
         self._source: FixtureSource | None = None
+        self._binance: BinanceSource | None = None
         self._stores: dict[str, ArtifactStore] = {}
         self.calls = 0
         self.artifact_ids: list[str] = []
@@ -80,6 +87,12 @@ class Toolbox:
             self.instruments,
             self._store,
             self.calendars,
+        )
+        self._binance = BinanceSource(
+            self.lake,
+            self.instruments,
+            self._store,
+            base_url=str(self.config.get("data.binance_base_url")),
         )
         self.calls = 0
         self.artifact_ids = []
@@ -116,7 +129,33 @@ class Toolbox:
         freq: str = "1d",
         adjustment: str = "none",
         fields: Sequence[str] | None = None,
+        feed: str | None = None,
     ) -> dict[str, Any]:
+        selected = (feed or str(self.config.get("data.feed")) or "demo").strip().lower()
+        if selected == "auto":
+            selected = "binance" if _looks_like_binance(symbols) else "demo"
+        if selected == "binance":
+            live = self._binance or BinanceSource(
+                self.lake,
+                self.instruments,
+                self.store,
+                base_url=str(self.config.get("data.binance_base_url")),
+            )
+            self._binance = live
+            instruments = [live.instrument(symbol) for symbol in symbols]
+            artifact = live.bars(
+                instrument_ids=[instrument.instrument_id for instrument in instruments],
+                start=start,
+                end=end,
+                freq=freq,
+                adjustment=adjustment,
+                fields=fields,
+                as_of=as_of,
+            )
+            self._record(artifact)
+            return artifact.to_dict()
+        if selected != "demo":
+            raise ConfigError(f"unknown data feed {selected!r}; phase 1 ships demo and binance")
         instruments = [self._instrument(symbol, as_of) for symbol in symbols]
         artifact = self.source.bars(
             instrument_ids=[instrument.instrument_id for instrument in instruments],
@@ -174,6 +213,45 @@ class Toolbox:
                 continue
         raise ArtifactNotFound(artifact_id)
 
+    def _asset_class(self, instrument_id: str) -> AssetClass:
+        try:
+            return self.instruments.get(instrument_id).asset_class
+        except InstrumentNotFound:
+            return AssetClass.CRYPTO if instrument_id.startswith("cx_") else AssetClass.EQUITY
+
+    def _annualisation_for(self, rows: Sequence[dict[str, Any]]) -> int:
+        classes = {self._asset_class(str(row["instrument_id"])) for row in rows}
+        if classes == {AssetClass.CRYPTO}:
+            return 365
+        if classes == {AssetClass.EQUITY}:
+            return 252
+        raise ValueError("a backtest cannot mix asset classes; split by class")
+
+    def _cost_model(self, costs: dict[str, Any] | CostModel | None) -> CostModel:
+        if isinstance(costs, CostModel):
+            return costs
+        if costs:
+            return CostModel.from_dict(costs)
+        return self._default_costs()
+
+    def sources(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": "demo",
+                "live": False,
+                "requires_key": False,
+                "asset_classes": ["equity", "crypto"],
+                "notes": "bundled fixture, offline",
+            },
+            {
+                "name": "binance",
+                "live": True,
+                "requires_key": False,
+                "asset_classes": ["crypto"],
+                "notes": "public market data; BTCUSDT style pairs",
+            },
+        ]
+
     def _default_costs(self) -> CostModel:
         return CostModel(
             commission_bps=float(self.config.get("costs.commission_bps")),
@@ -200,20 +278,8 @@ class Toolbox:
         rows = read_table_rows(source_store, bars_artifact)
         if not rows:
             raise ValueError(f"artifact {data} contains no rows")
-        classes = {self.instruments.get(str(row["instrument_id"])).asset_class for row in rows}
-        if classes == {AssetClass.CRYPTO}:
-            annualisation = 365
-        elif classes == {AssetClass.EQUITY}:
-            annualisation = 252
-        else:
-            raise ValueError("a backtest cannot mix asset classes; split by class")
-        model = (
-            costs
-            if isinstance(costs, CostModel)
-            else CostModel.from_dict(costs)
-            if costs
-            else self._default_costs()
-        )
+        annualisation = self._annualisation_for(rows)
+        model = self._cost_model(costs)
         result = vector_backtest(
             rows,
             store=self.store,
@@ -228,6 +294,54 @@ class Toolbox:
         self.calls += 1
         self.artifact_ids.extend([result.equity, result.trades, result.positions, report.id])
         return {"result": result.to_dict(), "result_artifact": report.id}
+
+    def sweep(
+        self,
+        data: str,
+        param_space: dict[str, list[Any]],
+        strategy: str = "momentum",
+        costs: dict[str, Any] | CostModel | None = None,
+        objective: str = "sharpe",
+        seed: int | None = None,
+    ) -> dict[str, Any]:
+        source_store, bars_artifact = self._find(data)
+        rows = read_table_rows(source_store, bars_artifact)
+        if not rows:
+            raise ValueError(f"artifact {data} contains no rows")
+        annualisation = self._annualisation_for(rows)
+        model = self._cost_model(costs)
+        outcome = sweep_grid(
+            rows,
+            store=self.store,
+            strategy=strategy,
+            param_space=param_space,
+            costs=model,
+            annualisation=annualisation,
+            seed=int(seed if seed is not None else self.config.get("demo.seed")),
+            data_hash=bars_artifact.provenance.data_hash or bars_artifact.sha256,
+            objective=objective,
+        )
+        report = self.store.write_json(
+            outcome.result.to_dict(), kind="report", name="sweep_best_result"
+        )
+        self.calls += 1
+        self.artifact_ids.extend(
+            [
+                outcome.trials_artifact.id,
+                outcome.leaderboard_artifact.id,
+                report.id,
+                outcome.result.equity,
+                outcome.result.trades,
+                outcome.result.positions,
+            ]
+        )
+        return {
+            "best": outcome.result.to_dict(),
+            "trials": outcome.trials_artifact.to_dict(),
+            "leaderboard": outcome.leaderboard_artifact.to_dict(),
+            "n_trials": outcome.n_trials,
+            "objective": outcome.objective,
+        }
 
     def execute(
         self,
@@ -292,6 +406,17 @@ class Toolbox:
 
 
 _SECRET_TOKENS = ("KEY", "SECRET", "TOKEN", "PASSWORD")
+
+
+def _looks_like_binance(symbols: Sequence[str]) -> bool:
+    from upwell.domain.data.sources.binance import _clean_pair
+
+    try:
+        for symbol in symbols:
+            _clean_pair(symbol)
+    except Exception:
+        return False
+    return True
 
 
 def _clean_environment() -> dict[str, str]:

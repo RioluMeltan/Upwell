@@ -23,7 +23,7 @@ from upwell.domain.core.artifact import ArtifactStore
 from upwell.domain.core.ledger import Ledger
 from upwell.domain.core.tables import read_table_rows
 
-from .widgets import AgentTile, Plate, StatusStrip, TileState
+from .widgets import AgentTile, ModelForm, Plate, StatusStrip, TileState
 
 _PERCENT = {"cagr", "max_dd", "cost_drag_ann", "vol_ann", "total_return"}
 
@@ -57,10 +57,17 @@ class RunsView(Vertical):
         yield DataTable(id="runs-table")
 
 
+class SweepView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("sweep — trials, deflated winner", id="view-title")
+        yield DataTable(id="sweep-table")
+
+
 class ConfigView(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("config — every value names its winning layer", id="view-title")
         yield DataTable(id="config-table")
+        yield ModelForm(id="model-form")
 
 
 class UpwellApp(App[None]):
@@ -70,6 +77,7 @@ class UpwellApp(App[None]):
         ("1", "show_grid", "grid"),
         ("2", "show_grid", "data"),
         ("3", "show_backtest", "backtest"),
+        ("4", "show_sweep", "sweep"),
         ("6", "show_runs", "runs"),
         ("7", "show_config", "config"),
         ("escape", "show_grid", "back"),
@@ -90,6 +98,7 @@ class UpwellApp(App[None]):
                 with ContentSwitcher(initial="grid", id="switcher"):
                     yield GridView(id="grid")
                     yield BacktestView(id="backtest")
+                    yield SweepView(id="sweep")
                     yield RunsView(id="runs")
                     yield ConfigView(id="config")
                 yield Input(placeholder="> ask upwell…   (Tab to focus)", id="prompt")
@@ -99,6 +108,7 @@ class UpwellApp(App[None]):
         self._populate_config()
         self._populate_runs()
         self._populate_backtest()
+        self._populate_sweep()
         self._populate_tiles()
 
     def _show(self, name: str) -> None:
@@ -109,6 +119,9 @@ class UpwellApp(App[None]):
 
     def action_show_backtest(self) -> None:
         self._show("backtest")
+
+    def action_show_sweep(self) -> None:
+        self._show("sweep")
 
     def action_show_runs(self) -> None:
         self._show("runs")
@@ -177,6 +190,27 @@ class UpwellApp(App[None]):
         store = ArtifactStore(run_id, self.root)
         curve = [float(row["equity"]) for row in read_table_rows(store, result["equity"])]
         self.query_one("#bt-spark", Sparkline).data = curve
+
+    def _populate_sweep(self) -> None:
+        table = self.query_one("#sweep-table", DataTable)
+        table.add_columns("trial", "params", "sharpe", "dsr", "max_dd", "cost_drag")
+        for run in reversed(self.ledger.list()):
+            if run.status != "ok":
+                continue
+            store = ArtifactStore(run.run_id, self.root)
+            for artifact in reversed(store.list()):
+                if Path(artifact.path).name != "sweep_trials.parquet":
+                    continue
+                for row in read_table_rows(store, artifact)[:20]:
+                    table.add_row(
+                        str(row.get("trial")),
+                        str(row.get("params")),
+                        _fmt("sharpe", row.get("sharpe")),
+                        _fmt("dsr", row.get("dsr")),
+                        _fmt("max_dd", row.get("max_dd")),
+                        _fmt("cost_drag_ann", row.get("cost_drag_ann")),
+                    )
+                return
 
     def _populate_tiles(self) -> None:
         runs = [run for run in self.ledger.list() if run.status == "ok"]

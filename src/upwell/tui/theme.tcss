@@ -90,3 +90,35 @@ DataTable {
     height: 1;
     color: #e0a458;
 }
+
+#config-table {
+    height: 1fr;
+}
+
+#model-form {
+    height: 10;
+    border-top: solid #2f3542;
+    padding: 1;
+}
+
+#model-form Horizontal {
+    height: 3;
+}
+
+#model-form Select {
+    width: 30;
+}
+
+#model-form Input {
+    width: 1fr;
+}
+
+#model-title {
+    height: 1;
+    color: #e0a458;
+}
+
+#model-status {
+    height: 1;
+    color: #8a93a6;
+}

@@ -1,0 +1,141 @@
+# upwell
+
+A quant research harness for the terminal. The agent writes and runs code against
+point-in-time data and returns artifacts that can be re-run and diffed — rather
+than asking a bag of vendor tools for opinions.
+
+MIT. `uv`-installable. No account, no telemetry.
+
+**Status:** phase 1 ships (substrate, demo, CLI, TUI frame, agent graph, sweep).
+The design set is kept out of git; `docs/` is the working spec.
+
+## Quickstart (offline, no keys)
+
+```bash
+uv tool install "upwell[data,tui]"
+upwell demo
+upwell repro <run_id>       # re-runs the demo and compares every hash
+upwell tui                  # plate, 2×2 agent grid, Backtest/Sweep/Runs/Config
+```
+
+`upwell demo` runs an equity and a crypto momentum backtest on the bundled
+fixture. The equity curve annualises on 252, crypto on 365, and both come out of
+the same code path. Nothing touches the network.
+
+## Install matrix
+
+```bash
+uv tool install upwell             # core: stdlib only, CLI verbs
+uv tool install "upwell[data]"     # demo, parquet lake, live HTTP data
+uv tool install "upwell[tui]"      # Textual interface
+uv tool install "upwell[agent]"    # LangGraph + OpenAI-compatible models + keyring
+uv tool install "upwell[all]"
+```
+
+Core has no dependencies. Heavy work is imported lazily at the point of use, so
+`import upwell` stays cheap and missing extras name themselves:
+
+```
+upwell: 'pyarrow' is required for this call but is not installed.
+Install it with `pip install "upwell[data]"`.
+```
+
+## CLI
+
+```bash
+upwell bars --symbols SPY --start 2024-01-01 --end 2024-12-31 --as-of 2024-12-31
+upwell calendar --venue us --start 2024-01-01 --end 2024-12-31
+upwell backtest --data <artifact_id> --params '{"lookback": 20}'
+upwell sweep --data <artifact_id> --params '{"lookback": [10, 20, 40]}'
+upwell artifact <artifact_id> --as table
+upwell exec --code "print(6*7)"
+upwell config explain costs.spread_bps
+upwell config set model.provider ollama
+upwell models list
+upwell sources list
+upwell agent --as-of 2024-12-31 "compare momentum on SPY and BTC"
+```
+
+Every tool returns an **artifact handle**, never inline data:
+
+```json
+{"id": "art_...", "kind": "table", "rows": 1509, "sha256": "...",
+ "path": "runs/run_.../artifacts/bars_1d.parquet",
+ "provenance": {"tool": "bars", "args": {...}, "data_hash": "..."}}
+```
+
+`upwell repro <run>` replays the recorded steps and fails if any artifact hash
+differs. A mismatch is a harness bug, not a strategy result.
+
+## Data
+
+| Source | Asset class | Key | Notes |
+|---|---|---|---|
+| `demo` | equity + crypto | none | bundled fixture, offline |
+| `binance` | crypto | none | public market data, `BTCUSDT` style pairs |
+| Alpaca | equity | free key | next up (phase 1b) |
+
+Use `--feed binance` (or `data.feed = "binance"` / `UPWELL_FEED=binance`) for
+live crypto. Reads are cached in `data/bars/` and served from the lake on the
+second request. All reads require `as_of`; a read that ends after it raises
+`LookAheadError`.
+
+## Models
+
+`upwell/agent/providers.py` ships OpenAI, DeepSeek, Groq, Mistral, OpenRouter,
+Together, Ollama, LM Studio and a **custom** OpenAI-compatible endpoint. Settings
+live in `upwell.toml`; keys come from an env var or the OS keyring, never the
+file.
+
+```toml
+[model]
+provider = "openai"
+name = "gpt-4o-mini"
+base_url = ""
+api_key_env = "OPENAI_API_KEY"
+temperature = 0.2
+max_tokens = 1200
+```
+
+Change it in the TUI (`7` → Models) or with `upwell config set`. A local
+Ollama/LM Studio endpoint needs no key. `upwell models list` shows every preset
+and where the current key came from.
+
+## TUI
+
+`upwell tui` — fixed branding plate with the animated castle, one-line status
+strips, a 2×2 delegation grid, and workspaces:
+
+- `1`/`2` grid · `3` Backtest · `4` Sweep · `6` Runs · `7` Config
+- `Esc` back · `q` quit · `Tab` to the prompt
+
+Every number is a door: run ids, artifact hashes and the call that produced them
+are one keypress apart.
+
+## Sweep and deflation
+
+`upwell sweep` records every trial, writes the trials table, and reports the
+winner deflated for the whole grid (`n_trials` is in the result). A 3.1 Sharpe
+that was the best of 400 is not a 3.1 Sharpe.
+
+## Development
+
+```bash
+uv sync --group dev --extra data --extra tui --extra agent --extra mcp
+uv run pytest
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv run mypy
+```
+
+`tests/` mirrors `src/`: domain maths runs with no network, terminal or LLM;
+the agent graph runs against a scripted fake model. Live Binance smoke tests are
+opt-in: set `UPWELL_NETWORK=1`.
+
+## Not investment advice
+
+This is research software. It comes with no warranty, no support and no claim of
+profitability. Every backtest is hypothetical: historical results do not predict
+live performance, simulated costs are a model rather than a quote, and nothing
+here is a recommendation to buy or sell anything. If you trade on it, that is
+your decision and your risk.

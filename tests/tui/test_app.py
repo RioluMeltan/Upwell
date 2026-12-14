@@ -13,6 +13,15 @@ from upwell.mcp.toolbox import Toolbox
 from upwell.tui.app import UpwellApp
 from upwell.tui.widgets import AgentTile, Plate
 
+
+def _seed_sweep(tmp_path) -> None:
+    box = Toolbox(tmp_path, clock=FixedClock(datetime(2026, 12, 14, 9, 0, tzinfo=UTC)))
+    box.open_run("sweep")
+    bars = box.bars(["SPY"], "2024-01-01", "2024-12-31", "2024-12-31T21:00:00Z")
+    box.sweep(bars["id"], {"lookback": [10, 20]})
+    box.finish("ok")
+
+
 FIXED = FixedClock(datetime(2026, 12, 14, 9, 0, tzinfo=UTC))
 
 
@@ -23,6 +32,8 @@ def _mount(app: UpwellApp) -> None:
             assert len(app.query(AgentTile)) == 4
             await pilot.press("3")
             assert app.query_one("#switcher", ContentSwitcher).current == "backtest"
+            await pilot.press("4")
+            assert app.query_one("#switcher", ContentSwitcher).current == "sweep"
             await pilot.press("6")
             assert app.query_one("#switcher", ContentSwitcher).current == "runs"
             await pilot.press("7")
@@ -39,10 +50,14 @@ def test_frame_mounts_and_switches_workspaces(tmp_path) -> None:
 
 def test_screens_read_a_finished_demo_run(tmp_path) -> None:
     run_demo(tmp_path, toolbox=Toolbox(tmp_path, clock=FIXED), out=lambda _: None)
+    _seed_sweep(tmp_path)
     app = UpwellApp(tmp_path)
 
     async def scenario() -> None:
         async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.press("4")
+            sweep = app.query_one("#sweep-table", DataTable)
+            assert sweep.row_count == 2
             await pilot.press("6")
             runs = app.query_one("#runs-table", DataTable)
             assert runs.row_count >= 1

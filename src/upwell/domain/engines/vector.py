@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from upwell.domain.core.artifact import ArtifactStore, Provenance
@@ -126,30 +127,34 @@ def _instrument(
     }
 
 
-def vector_backtest(
+@dataclass(frozen=True, slots=True)
+class PortfolioRun:
+    per_instrument: list[dict[str, Any]]
+    common: list[str]
+    maps: list[dict[str, Any]]
+    returns: list[float]
+    turnover: list[float]
+    costs: list[float]
+    warnings: list[str]
+
+
+def prepare_portfolio(
     bars: Sequence[dict[str, Any]],
     *,
-    store: ArtifactStore,
-    strategy: str = "momentum",
-    params: Mapping[str, Any] | None = None,
-    costs: CostModel | None = None,
-    annualisation: int = 252,
-    seed: int = 8123,
-    data_hash: str = "",
-    freq: str = "1d",
-) -> Result:
+    strategy: str,
+    params: Mapping[str, Any],
+    costs: CostModel,
+) -> PortfolioRun:
+    """Everything a sweep needs: portfolio returns, costs and turnover, no artifacts."""
     if strategy not in _STRATEGIES:
         raise ValueError(f"unknown strategy {strategy!r}; expected one of sorted(_STRATEGIES)")
     if not bars:
         raise ValueError("backtest requires at least one bar")
-    options = dict(params or {})
-    model = costs or CostModel()
-
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in bars:
         grouped[str(row["instrument_id"])].append(dict(row))
 
-    per_instrument = [_instrument(rows, strategy, options, model) for rows in grouped.values()]
+    per_instrument = [_instrument(rows, strategy, params, costs) for rows in grouped.values()]
     common = sorted(set.intersection(*(set(item["ts"]) for item in per_instrument)))
     warnings = [warning for item in per_instrument for warning in item["warnings"]]
     if any(len(item["ts"]) != len(common) for item in per_instrument):
@@ -169,20 +174,64 @@ def vector_backtest(
         for item in per_instrument
     ]
     count = len(maps)
-
-    equity_rows: list[dict[str, Any]] = []
-    portfolio_returns: list[float] = []
+    returns: list[float] = []
     turnover: list[float] = []
     portfolio_costs: list[float] = []
+    for index, timestamp in enumerate(common):
+        if index == 0:
+            continue
+        returns.append(sum(mapping["net"][timestamp] for mapping in maps) / count)
+        turnover.append(sum(mapping["change"].get(timestamp, 0.0) for mapping in maps) / count)
+        portfolio_costs.append(sum(mapping["cost"][timestamp] for mapping in maps) / count)
+    return PortfolioRun(
+        per_instrument=per_instrument,
+        common=common,
+        maps=maps,
+        returns=returns,
+        turnover=turnover,
+        costs=portfolio_costs,
+        warnings=warnings,
+    )
+
+
+def vector_backtest(
+    bars: Sequence[dict[str, Any]],
+    *,
+    store: ArtifactStore,
+    strategy: str = "momentum",
+    params: Mapping[str, Any] | None = None,
+    costs: CostModel | None = None,
+    annualisation: int = 252,
+    seed: int = 8123,
+    data_hash: str = "",
+    freq: str = "1d",
+    n_trials: int = 1,
+) -> Result:
+    if strategy not in _STRATEGIES:
+        raise ValueError(f"unknown strategy {strategy!r}; expected one of sorted(_STRATEGIES)")
+    if not bars:
+        raise ValueError("backtest requires at least one bar")
+    options = dict(params or {})
+    model = costs or CostModel()
+
+    prepared = prepare_portfolio(bars, strategy=strategy, params=options, costs=model)
+    per_instrument = prepared.per_instrument
+    common = prepared.common
+    maps = prepared.maps
+    warnings = prepared.warnings
+    portfolio_returns = prepared.returns
+    turnover = prepared.turnover
+    portfolio_costs = prepared.costs
+    count = len(maps)
+    if not maps:
+        raise ValueError("backtest requires at least one bar")
+
+    equity_rows: list[dict[str, Any]] = []
     equity = 1.0
     equity_by_ts: dict[str, float] = {}
     for index, timestamp in enumerate(common):
         if index > 0:
-            period = sum(mapping["net"][timestamp] for mapping in maps) / count
-            portfolio_returns.append(period)
-            equity *= 1.0 + period
-            turnover.append(sum(mapping["change"].get(timestamp, 0.0) for mapping in maps) / count)
-            portfolio_costs.append(sum(mapping["cost"][timestamp] for mapping in maps) / count)
+            equity *= 1.0 + portfolio_returns[index - 1]
         equity_by_ts[timestamp] = equity
         exposure = sum(mapping["position"][timestamp] for mapping in maps) / count
         equity_rows.append(
@@ -220,6 +269,7 @@ def vector_backtest(
         annualisation,
         turnover=turnover,
         cost_returns=portfolio_costs,
+        n_trials=n_trials,
     )
     metrics["n_trades"] = len(trades)
     metrics["avg_hold_days"] = 0.0
@@ -246,7 +296,7 @@ def vector_backtest(
         run_id=store.run_id,
         strategy={"name": strategy, "params": options, "code_hash": _STRATEGY_HASH},
         spec={
-            "symbols": sorted(grouped),
+            "symbols": sorted(mapping["instrument_id"] for mapping in maps),
             "start": common[0] if common else None,
             "end": common[-1] if common else None,
             "freq": freq,

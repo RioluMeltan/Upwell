@@ -36,6 +36,25 @@ def build_quant_server(toolbox: Toolbox) -> Any:
         """Fetch an artifact by id as meta, json, table, text or path."""
         return toolbox.artifact(artifact_id, as_=as_format)
 
+    @server.tool
+    def sweep(
+        data: str,
+        param_space: dict[str, list[Any]],
+        strategy: str = "momentum",
+        costs: dict[str, Any] | None = None,
+        objective: str = "sharpe",
+        seed: int | None = None,
+    ) -> dict[str, Any]:
+        """Run a parameter grid; every trial is recorded and the winner deflated."""
+        return toolbox.sweep(
+            data,
+            param_space,
+            strategy=strategy,
+            costs=costs,
+            objective=objective,
+            seed=seed,
+        )
+
     @server.tool(name="exec")
     def execute(code: str, lang: str = "python", timeout_s: int = 60) -> dict[str, Any]:
         """Run code in the run's scratch directory with a timeout."""
@@ -57,6 +76,7 @@ def build_data_server(toolbox: Toolbox) -> Any:
         as_of: str,
         freq: str = "1d",
         adjustment: str = "none",
+        feed: str = "demo",
     ) -> dict[str, Any]:
         """Point-in-time OHLCV; returns a table artifact handle and data hash."""
         return toolbox.bars(
@@ -66,6 +86,7 @@ def build_data_server(toolbox: Toolbox) -> Any:
             as_of,
             freq=freq,
             adjustment=adjustment,
+            feed=feed,
         )
 
     @server.tool

@@ -46,6 +46,7 @@ def _minimal_argv(name: str) -> list[str]:
         "artifact": ["artifact", "art_x"],
         "exec": ["exec", "--code", "print(1)"],
         "backtest": ["backtest", "--data", "art_x"],
+        "sweep": ["sweep", "--data", "art_x", "--params", '{"lookback":[10,20]}'],
     }[name]
 
 

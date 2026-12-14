@@ -93,6 +93,17 @@ def test_exec_times_out(box) -> None:
     assert output["exit_code"] is None
 
 
+def test_sweep_records_every_trial_and_deflates(box) -> None:
+    bars = box.bars(["SPY"], "2024-01-01", "2024-12-31", AS_OF)
+    result = box.sweep(bars["id"], {"lookback": [5, 10, 20]})
+    assert result["n_trials"] == 3
+    assert result["objective"] == "sharpe"
+    assert result["best"]["metrics"]["n_trials"] == 3
+    assert result["best"]["metrics"]["dsr"] is not None
+    trials = box.artifact(result["trials"]["id"], as_="table")
+    assert [row["trial"] for row in trials] == [0, 1, 2]
+
+
 def test_finish_records_the_run(box) -> None:
     bars = box.bars(["SPY"], "2024-01-01", "2024-01-31", AS_OF)
     finished = box.finish("ok")
