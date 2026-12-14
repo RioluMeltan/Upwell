@@ -1,0 +1,231 @@
+"""The phase-1 Textual app: plate, strips, 2×2 grid, Backtest, Runs, Config."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from textual.app import App, ComposeResult
+from textual.containers import Grid, Horizontal, Vertical
+from textual.widgets import (
+    ContentSwitcher,
+    DataTable,
+    Footer,
+    Input,
+    RichLog,
+    Sparkline,
+    Static,
+)
+
+from upwell.agent.stream import EventStream, RunEvent
+from upwell.config import Config
+from upwell.domain.core.artifact import ArtifactStore
+from upwell.domain.core.ledger import Ledger
+from upwell.domain.core.tables import read_table_rows
+
+from .widgets import AgentTile, Plate, StatusStrip, TileState
+
+_PERCENT = {"cagr", "max_dd", "cost_drag_ann", "vol_ann", "total_return"}
+
+
+def _fmt(metric: str, value: Any) -> str:
+    if value is None:
+        return "n/a"
+    if metric in _PERCENT:
+        return f"{float(value) * 100:+.2f}%"
+    if isinstance(value, float):
+        return f"{value:.2f}"
+    return str(value)
+
+
+class GridView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield RichLog(id="transcript", markup=True)
+        yield Grid(*[AgentTile(id=f"tile-{index}") for index in range(4)], id="tiles")
+
+
+class BacktestView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("no backtest yet — run `upwell demo`", id="bt-title")
+        yield Sparkline([0.0], id="bt-spark")
+        yield DataTable(id="bt-metrics")
+
+
+class RunsView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("runs", id="view-title")
+        yield DataTable(id="runs-table")
+
+
+class ConfigView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("config — every value names its winning layer", id="view-title")
+        yield DataTable(id="config-table")
+
+
+class UpwellApp(App[None]):
+    CSS_PATH = "theme.tcss"
+    TITLE = "upwell"
+    BINDINGS = [
+        ("1", "show_grid", "grid"),
+        ("2", "show_grid", "data"),
+        ("3", "show_backtest", "backtest"),
+        ("6", "show_runs", "runs"),
+        ("7", "show_config", "config"),
+        ("escape", "show_grid", "back"),
+        ("q", "quit", "quit"),
+    ]
+
+    def __init__(self, root: str | Path = ".", **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.root = Path(root)
+        self.config = Config.load(self.root)
+        self.ledger = Ledger(self.root)
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="frame"):
+            yield Plate(id="plate")
+            with Vertical(id="right"):
+                yield StatusStrip("no run", id="top-strip")
+                with ContentSwitcher(initial="grid", id="switcher"):
+                    yield GridView(id="grid")
+                    yield BacktestView(id="backtest")
+                    yield RunsView(id="runs")
+                    yield ConfigView(id="config")
+                yield Input(placeholder="> ask upwell…   (Tab to focus)", id="prompt")
+                yield Footer()
+
+    def on_mount(self) -> None:
+        self._populate_config()
+        self._populate_runs()
+        self._populate_backtest()
+        self._populate_tiles()
+
+    def _show(self, name: str) -> None:
+        self.query_one("#switcher", ContentSwitcher).current = name
+
+    def action_show_grid(self) -> None:
+        self._show("grid")
+
+    def action_show_backtest(self) -> None:
+        self._show("backtest")
+
+    def action_show_runs(self) -> None:
+        self._show("runs")
+
+    def action_show_config(self) -> None:
+        self._show("config")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        text = event.value.strip()
+        event.input.value = ""
+        if not text:
+            return
+        transcript = self.query_one("#transcript", RichLog)
+        transcript.write(f"[#e0a458]▸ you[/] {text}")
+        transcript.write(
+            "[dim]The graph and RunEvent seam are wired; set a model key in Config "
+            "to run the agent live (phase 1b).[/]"
+        )
+
+    # -- data --------------------------------------------------------------
+
+    def _populate_config(self) -> None:
+        table = self.query_one("#config-table", DataTable)
+        table.add_columns("key", "value", "source")
+        for key in self.config.as_dict():
+            explained = self.config.explain(key)
+            table.add_row(key, str(explained["value"]), explained["source"])
+
+    def _populate_runs(self) -> None:
+        table = self.query_one("#runs-table", DataTable)
+        table.add_columns("run", "status", "task", "finished", "calls")
+        for run in self.ledger.list()[-20:]:
+            table.add_row(
+                run.run_id,
+                run.status,
+                run.task or "",
+                run.finished_at or "—",
+                str(run.calls),
+            )
+
+    def _latest_result(self) -> tuple[str, dict[str, Any]] | None:
+        for run in reversed(self.ledger.list()):
+            if run.status != "ok":
+                continue
+            store = ArtifactStore(run.run_id, self.root)
+            for artifact in reversed(store.list()):
+                if Path(artifact.path).name == "result.json":
+                    return run.run_id, store.read_json(artifact.id)
+        return None
+
+    def _populate_backtest(self) -> None:
+        found = self._latest_result()
+        if found is None:
+            return
+        run_id, result = found
+        title = self.query_one("#bt-title", Static)
+        spec = result["spec"]
+        title.update(
+            f"{', '.join(spec['symbols'])} · {result['strategy']['name']} · "
+            f"annualisation {spec['annualisation']} · run {run_id}"
+        )
+        table = self.query_one("#bt-metrics", DataTable)
+        table.add_columns("metric", "value")
+        for key in ("sharpe", "cagr", "vol_ann", "max_dd", "cost_drag_ann", "psr", "n_trades"):
+            table.add_row(key, _fmt(key, result["metrics"].get(key)))
+        store = ArtifactStore(run_id, self.root)
+        curve = [float(row["equity"]) for row in read_table_rows(store, result["equity"])]
+        self.query_one("#bt-spark", Sparkline).data = curve
+
+    def _populate_tiles(self) -> None:
+        runs = [run for run in self.ledger.list() if run.status == "ok"]
+        tiles = list(self.query(AgentTile))
+        if not runs:
+            for tile in tiles:
+                tile.update_state(TileState())
+            return
+        run = runs[-1]
+        events = EventStream(run.run_id, root=self.root).events()
+        states: dict[str, TileState] = {}
+        transcript = self.query_one("#transcript", RichLog)
+        for event in events:
+            if event.agent_id:
+                state = states.setdefault(
+                    event.agent_id,
+                    TileState(agent_id=event.agent_id, role=event.name or ""),
+                )
+                if event.kind == "node.start":
+                    state.status = "running"
+                elif event.kind == "node.end":
+                    state.status = "done"
+                elif event.kind == "error":
+                    state.status = "failed"
+                state.lines.append(_event_line(event))
+                artifact_id = (event.payload or {}).get("id")
+                if event.kind == "artifact" and artifact_id:
+                    state.artifacts.append(str(artifact_id))
+            if event.kind in {"token", "node.start", "node.end", "merge", "error"}:
+                transcript.write(_event_line(event))
+        for index, tile in enumerate(tiles):
+            ordered = list(states.values())
+            tile.update_state(ordered[index] if index < len(ordered) else TileState())
+        self.query_one("#top-strip", StatusStrip).set_state(
+            run_id=run.run_id,
+            agents=len(states),
+        )
+
+
+def _event_line(event: RunEvent) -> str:
+    if event.kind == "token":
+        return f"{event.agent_id}: {event.payload.get('text', '')}"
+    if event.kind == "merge":
+        return f"merge · used {', '.join(event.payload.get('used', []))}"
+    if event.kind == "error":
+        return f"! {event.payload.get('reason', 'error')}"
+    return f"{event.agent_id} {event.name or ''} {event.kind}"
+
+
+def run_tui(root: str | Path = ".") -> int:
+    UpwellApp(root).run()
+    return 0

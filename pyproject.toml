@@ -34,22 +34,24 @@ dependencies = []
 [project.optional-dependencies]
 tui = ["textual>=0.80", "rich>=13.7"]
 data = ["numpy>=1.26", "pandas>=2.2", "pyarrow>=15", "httpx>=0.27"]
+mcp = ["fastmcp>=2.3"]
 sources = ["alpaca-py>=0.20", "ccxt>=4.2"]
 quant = ["scipy>=1.11", "statsmodels>=0.14"]
 engines = ["vectorbt>=0.26", "backtrader>=1.9"]
 models = ["xgboost>=2.0", "lightgbm>=4.3", "scikit-learn>=1.4"]
 forecast = ["prophet>=1.1"]
-agent = ["openai>=1.30"]
+agent = ["openai>=1.30", "langgraph>=0.2", "langchain-core>=0.3"]
 # PEP 621 has no self-referential extras; `all` restates the matrix.
 all = [
   "textual>=0.80", "rich>=13.7",
   "numpy>=1.26", "pandas>=2.2", "pyarrow>=15", "httpx>=0.27",
+  "fastmcp>=2.3",
   "alpaca-py>=0.20", "ccxt>=4.2",
   "scipy>=1.11", "statsmodels>=0.14",
   "vectorbt>=0.26", "backtrader>=1.9",
   "xgboost>=2.0", "lightgbm>=4.3", "scikit-learn>=1.4",
   "prophet>=1.1",
-  "openai>=1.30",
+  "openai>=1.30", "langgraph>=0.2", "langchain-core>=0.3",
 ]
 
 [project.scripts]
@@ -88,6 +90,12 @@ markers = [
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
+# The castle renderer is an authored standalone module with its own style,
+# and tempCodeRunnerFile.py is an editor scratch file, not project source.
+extend-exclude = [
+  "src/upwell/tui/widgets/animated_logo.py",
+  "src/upwell/tui/tempCodeRunnerFile.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

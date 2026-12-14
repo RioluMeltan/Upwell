@@ -1,5 +1,7 @@
-"""FastMCP servers — the tool boundary. Built in phase 1; empty until then."""
+"""FastMCP servers — the tool boundary. The toolbox is the one implementation."""
 
 from __future__ import annotations
 
-__all__: list[str] = []
+from .toolbox import Toolbox
+
+__all__ = ["Toolbox"]

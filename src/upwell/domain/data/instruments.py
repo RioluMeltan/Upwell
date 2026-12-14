@@ -26,8 +26,12 @@ def _comparable(value: str) -> str:
     return _SEPARATORS.sub("", value).upper()
 
 
-def _as_date(value: date | datetime) -> date:
-    return value.date() if isinstance(value, datetime) else value
+def _as_date(value: date | datetime | str) -> date:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(value.strip()[:10])
 
 
 class AssetClass(StrEnum):
@@ -53,7 +57,7 @@ class Alias:
         if self.venue is not None:
             object.__setattr__(self, "venue", self.venue.strip().lower())
 
-    def valid_at(self, when: date | datetime) -> bool:
+    def valid_at(self, when: date | datetime | str) -> bool:
         at = _as_date(when)
         if self.valid_from and at < self.valid_from:
             return False
@@ -172,13 +176,13 @@ class Instrument:
             return self.ticker or ""
         return f"{self.base}/{self.quote}"
 
-    def valid_at(self, when: date | datetime) -> bool:
+    def valid_at(self, when: date | datetime | str) -> bool:
         at = _as_date(when)
         if self.valid_from and at < self.valid_from:
             return False
         return not (self.valid_to and at > self.valid_to)
 
-    def matches(self, name: str, when: date | datetime) -> bool:
+    def matches(self, name: str, when: date | datetime | str) -> bool:
         wanted = _comparable(name)
         if (
             self.asset_class is AssetClass.EQUITY
@@ -218,7 +222,7 @@ class InstrumentMaster:
 
     def at(
         self,
-        as_of: date | datetime,
+        as_of: date | datetime | str,
         *,
         asset_class: str | AssetClass | None = None,
         venue: str | None = None,
@@ -237,7 +241,7 @@ class InstrumentMaster:
         self,
         name: str,
         *,
-        as_of: date | datetime,
+        as_of: date | datetime | str,
         venue: str | None = None,
         asset_class: str | AssetClass | None = None,
     ) -> Instrument:

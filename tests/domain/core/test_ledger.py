@@ -75,3 +75,15 @@ def test_ledger_is_append_only(tmp_path) -> None:
     ledger.finish(run, status="error")
     assert len(read_lines(tmp_path)) == 3
     assert ledger.get("run_91ab").status == "error"
+
+
+def test_steps_are_carried_into_the_manifest_for_repro(tmp_path) -> None:
+    ledger = make_ledger(tmp_path)
+    run = ledger.start(run_id="run_91ab")
+    steps = [{"tool": "bars", "args": {"symbols": ["SPY"]}, "sha256": "abc"}]
+    finished = ledger.finish(run, status="ok", steps=steps)
+    assert finished.steps == steps
+    manifest = json.loads(
+        (tmp_path / "runs" / "run_91ab" / "manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["steps"] == steps

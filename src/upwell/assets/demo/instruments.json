@@ -1,0 +1,21 @@
+[
+  {
+    "instrument_id": "eq_us_SPY",
+    "asset_class": "equity",
+    "venue": "us",
+    "ticker": "SPY",
+    "currency": "USD",
+    "valid_from": "1993-01-22",
+    "fractional": false
+  },
+  {
+    "instrument_id": "cx_coinbase_BTC-USD",
+    "asset_class": "crypto",
+    "venue": "coinbase",
+    "base": "BTC",
+    "quote": "USD",
+    "valid_from": "2015-01-14",
+    "fractional": true,
+    "funding": "8h"
+  }
+]

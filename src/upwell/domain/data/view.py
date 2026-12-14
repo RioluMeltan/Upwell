@@ -38,7 +38,7 @@ class MarketDataSource(Protocol):
     ) -> Artifact: ...
 
 
-def _as_datetime(value: date | datetime | str) -> datetime:
+def as_datetime(value: date | datetime | str) -> datetime:
     if isinstance(value, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("as_of must be timezone-aware; upwell stores UTC only")
@@ -71,7 +71,7 @@ class DataView:
         instruments: InstrumentMaster | None = None,
         venue: str | None = None,
     ) -> None:
-        self._as_of = _as_datetime(as_of)
+        self._as_of = as_datetime(as_of)
         self.source = source
         self.instruments = instruments
         self.venue = venue
@@ -81,7 +81,7 @@ class DataView:
         return to_iso(self._as_of)
 
     def _guard(self, end: date | datetime | str, what: str) -> None:
-        if _as_datetime(end) > self._as_of:
+        if as_datetime(end) > self._as_of:
             raise LookAheadError(f"{what} read ends at {end}, after as_of {self.as_of}")
 
     @staticmethod

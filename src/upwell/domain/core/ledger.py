@@ -33,6 +33,7 @@ class Run:
     spend_usd: float = 0.0
     git: dict[str, Any] | None = None
     repro: dict[str, Any] | None = None
+    steps: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -50,6 +51,7 @@ class Run:
             "spend_usd": self.spend_usd,
             "git": self.git,
             "repro": self.repro,
+            "steps": list(self.steps),
         }
 
     @classmethod
@@ -69,6 +71,7 @@ class Run:
             spend_usd=float(data.get("spend_usd", 0.0)),
             git=data.get("git"),
             repro=data.get("repro"),
+            steps=list(data.get("steps") or []),
         )
 
 

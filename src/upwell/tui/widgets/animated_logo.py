@@ -1,14 +1,5 @@
 """
-3D ASCII Circular Castle (Chess Rook style) with a waving flag.
-
-Features fully raised flag, extended outer baileys, and a grander scale.
-Strictly enforces terminal boundaries to prevent wrapping glitches.
-
-Usage:
-    python castle.py                       # fill the terminal
-    python castle.py --zoom 1.2 --no-dither
-
-Quit: Ctrl+C
+3D ASCII Circular Castle with a waving flag.
 """
 
 import argparse
@@ -32,7 +23,7 @@ RAMP       = " .:-=+*#%@"           # 10 shading levels for dithering
 AZ_BASE    = -0.85                  # Camera azimuth angle (radians)
 ELEV_BASE  = math.radians(14.0)     # Camera elevation angle
 DIST_BASE  = 42.0                   # Camera distance from center
-TARGET     = (0.0, 0.0, 10.5)       # Camera look-at point (X, Y, Z)
+TARGET     = (0.6, 0.0, 10.5)       # Camera look-at point (X, Y, Z)
 
 # --- Castle Geometry: Radii ---
 R_OUTER    = 4.6                    # Outer bailey radius
@@ -451,9 +442,19 @@ def main():
     except Exception:
         cols, rows = 100, 42
 
-    W = cols
-    H = rows - 1
+    # --- FIX: Clamp the size to prevent the "tiny castle" bug ---
+    W = max(80, min(cols, 200))            
+    H = max(35, min(rows - 1, 80))        
+
+    # --- FIX: Calculate padding to center the canvas in the terminal ---
+    h_pad = max(0, (cols - W) // 2)
+    v_pad = max(0, (rows - H) // 2)
     
+    # Create the padding strings
+    padding_x = " " * h_pad
+    padding_y = "\n" * v_pad
+
+    # Focal length based on the clamped height
     F = H * 2.4 * args.zoom
 
     sys.stdout.write("\x1b[?25l")      # hide cursor
@@ -475,7 +476,12 @@ def main():
             verts, tris = build_scene(t)
             img = render(verts, tris, W, H, az, elev, dist, TARGET, F, dither)
 
-            sys.stdout.write("\x1b[H" + img)
+            # --- FIX: Apply horizontal padding to every line ---
+            img_lines = img.split('\n')
+            padded_img = "\n".join(padding_x + line for line in img_lines)
+            
+            # --- FIX: Move cursor to home, print vertical padding, then image ---
+            sys.stdout.write("\x1b[H" + padding_y + padded_img)
             sys.stdout.flush()
 
             slack = 1.0 / 30.0 - (time.time() - frame_start)
