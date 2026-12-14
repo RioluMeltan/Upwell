@@ -134,7 +134,12 @@ def _GLYPH(elapsed: float, width: int = _GLYPH_WIDTH, height: int = _GLYPH_HEIGH
 class Plate(Static):
     def __init__(self, **kwargs) -> None:
         self._started = time.monotonic()
+        self._stats: dict[str, str] = {}
         super().__init__(Text(""), **kwargs)
+
+    def set_stats(self, stats: dict[str, str]) -> None:
+        self._stats = dict(stats)
+        self._tick()
 
     def on_mount(self) -> None:
         self._tick()
@@ -150,7 +155,8 @@ class Plate(Static):
         size = self.content_size
         if size.width <= 8 or size.height <= 8:
             return 24, 14
-        return size.width, max(8, min(size.height - 4, 28))
+        reserved = 4 + (1 + len(self._stats) if self._stats else 0)
+        return size.width, max(8, min(size.height - reserved, 28))
 
     def _content(self) -> Text:
         width, height = self._glyph_size()
@@ -162,4 +168,14 @@ class Plate(Static):
         text.append("quant".center(width), style="dim")
         text.append("\n")
         text.append("harness".center(width), style="dim")
+        if self._stats:
+            text.append("\n")
+            text.append("─" * width, style="#2f3542")
+            for label, value in self._stats.items():
+                name = label.upper()[:8]
+                room = max(1, width - 8)
+                shown = str(value)[:room]
+                text.append("\n")
+                text.append(f"{name:<8}", style="dim")
+                text.append(shown.rjust(room), style="#e0a458")
         return text

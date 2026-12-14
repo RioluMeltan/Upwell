@@ -62,6 +62,7 @@ _WORKSPACES: dict[str, tuple[str, str]] = {
     "5": ("models", "Models"),
     "6": ("runs", "Runs"),
     "7": ("config", "Config"),
+    "8": ("claims", "Claims"),
     "9": ("stats", "Stats"),
     "0": ("flows", "Flows"),
 }
@@ -99,8 +100,9 @@ class DoorTable(DataTable):
 
 class GridView(Vertical):
     def compose(self) -> ComposeResult:
-        yield RichLog(id="transcript", markup=True)
         yield Grid(*[AgentTile(id=f"tile-{index}") for index in range(4)], id="tiles")
+        yield Static("─" * 400, id="chat-separator")
+        yield RichLog(id="transcript", markup=True)
 
 
 class BacktestView(Vertical):
@@ -147,6 +149,17 @@ class FlowsView(Vertical):
         yield DataTable(id="flows-table")
 
 
+class ClaimsView(Vertical):
+    def compose(self) -> ComposeResult:
+        yield Static("claims — persistent register", id="view-title")
+        yield Static(
+            "The claims register ships in the phase 6 migration.\n"
+            "Claims, pre-registrations, negative results and lessons will share "
+            "the hash-chained record envelope and require evidence artifacts.",
+            id="claims-message",
+        )
+
+
 class ConfigView(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("config — every value names its winning layer", id="view-title")
@@ -174,6 +187,7 @@ class UpwellApp(App[None]):
         Binding("5", "show_models", "models"),
         Binding("6", "show_runs", "runs"),
         Binding("7", "show_config", "config"),
+        Binding("8", "show_claims", "claims"),
         Binding("9", "show_stats", "stats"),
         Binding("0", "show_flows", "flows"),
         Binding("ctrl+k", "command_palette", "palette"),
@@ -215,6 +229,7 @@ class UpwellApp(App[None]):
                     yield ModelsView(id="models")
                     yield RunsView(id="runs")
                     yield ConfigView(id="config")
+                    yield ClaimsView(id="claims")
                     yield StatsView(id="stats")
                     yield FlowsView(id="flows")
                 yield Input(placeholder="> ask upwell…   (Tab to focus)", id="prompt")
@@ -230,6 +245,7 @@ class UpwellApp(App[None]):
         self._populate_stats()
         self._populate_flows()
         self._populate_sources()
+        self._populate_plate()
         self._populate_tiles()
 
     # -- workspaces and config ---------------------------------------------
@@ -267,6 +283,9 @@ class UpwellApp(App[None]):
     def action_show_config(self) -> None:
         self._show("config")
 
+    def action_show_claims(self) -> None:
+        self._show("claims")
+
     def action_show_stats(self) -> None:
         self._show("stats")
 
@@ -280,6 +299,7 @@ class UpwellApp(App[None]):
         self.config = Config.load(self.root)
         self.refresh_config()
         self._populate_sources()
+        self._populate_plate()
         self._write_transcript("[dim]config reloaded from upwell.toml[/]")
 
     def refresh_workspaces(self) -> None:
@@ -292,6 +312,30 @@ class UpwellApp(App[None]):
         self._populate_stats()
         self._populate_flows()
         self._populate_sources()
+        self._populate_plate()
+
+    def _populate_plate(self) -> None:
+        runs = self.ledger.list()
+        artifacts = sum(len(run.artifacts) for run in runs)
+        rag_root = Path(str(self.config.get("rag.root")))
+        if not rag_root.is_absolute():
+            rag_root = self.root / rag_root
+        chunks = rag_root / "corpus" / "chunks.jsonl"
+        corpus = "—"
+        if chunks.exists():
+            line_count = sum(
+                1 for line in chunks.read_text(encoding="utf-8").splitlines() if line.strip()
+            )
+            corpus = f"{line_count:,}"
+        self.query_one("#plate", Plate).set_stats(
+            {
+                "Runs": str(len(runs)),
+                "Artifacts": str(artifacts),
+                "Feed": str(self.config.get("data.feed")),
+                "Model": str(self.config.get("model.provider")),
+                "Corpus": corpus,
+            }
+        )
 
     # -- command palette and command line ----------------------------------
 
@@ -520,6 +564,7 @@ class UpwellApp(App[None]):
         self._populate_backtest()
         self._populate_sweep()
         self._populate_models()
+        self._populate_plate()
         self._populate_stats()
         self._populate_flows()
 

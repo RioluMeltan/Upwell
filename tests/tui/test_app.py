@@ -51,6 +51,27 @@ def test_frame_mounts_and_switches_workspaces(tmp_path) -> None:
     _mount(UpwellApp(tmp_path))
 
 
+def test_grid_puts_tiles_first_with_a_separator_then_transcript(tmp_path) -> None:
+    app = UpwellApp(tmp_path)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(120, 50)) as pilot:
+            grid = app.query_one("#grid")
+            assert [child.id for child in grid.children] == [
+                "tiles",
+                "chat-separator",
+                "transcript",
+            ]
+            plate = app.query_one("#plate", Plate)
+            assert set(plate._stats) == {"Runs", "Artifacts", "Feed", "Model", "Corpus"}
+            await pilot.press("8")
+            assert app.query_one("#switcher", ContentSwitcher).current == "claims"
+            await pilot.press("2")
+            assert app.query_one("#switcher", ContentSwitcher).current == "grid"
+
+    asyncio.run(scenario())
+
+
 def test_escape_clears_focus_and_returns_to_the_grid(tmp_path) -> None:
     app = UpwellApp(tmp_path)
 

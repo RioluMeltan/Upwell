@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from upwell.tui.widgets.plate import _GLYPH, _centre, _hitbox, _render_frame
+from upwell.tui.widgets.plate import _GLYPH, Plate, _centre, _hitbox, _render_frame
 
 
 def test_glyph_frame_has_the_requested_shape() -> None:
@@ -44,6 +44,15 @@ def test_the_hitbox_is_stable_for_a_canvas_size() -> None:
     left, top, right, bottom = _hitbox(29, 28)
     assert 0 <= left <= right < 29
     assert 0 <= top <= bottom < 28
+
+
+def test_plate_renders_a_sectioned_stats_block() -> None:
+    plate = Plate()
+    plate._stats = {"Runs": "3", "Feed": "demo"}
+    plain = plate._content().plain
+    assert "─" in plain
+    assert "RUNS" in plain
+    assert "demo" in plain
 
 
 def test_glyph_animates_over_time() -> None:

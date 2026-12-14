@@ -37,15 +37,30 @@ Screen {
 }
 
 #transcript {
-    height: 1fr;
+    height: 10;
     border: none;
+    padding: 0 1;
 }
 
 #tiles {
-    height: 12;
+    height: 1fr;
+    min-height: 14;
     layout: grid;
     grid-size: 2 2;
     grid-gutter: 1;
+}
+
+#chat-separator {
+    height: 1;
+    color: #2f3542;
+    background: #11151b;
+    overflow: hidden;
+}
+
+#claims-message {
+    height: 1fr;
+    padding: 1 2;
+    color: #8a93a6;
 }
 
 AgentTile {
