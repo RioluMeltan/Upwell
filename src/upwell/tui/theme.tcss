@@ -227,7 +227,7 @@ DataTable > .datatable--hover {
     background: $surface;
 }
 
-#model-form, #costs-form, #keys-form, #data-form, #agent-form, #saved-view, #sources-view {
+#model-form, #costs-form, #keys-form, #data-form, #agent-form, #sources-view {
     height: 1fr;
     padding: 1;
     background: $surface;
@@ -284,17 +284,29 @@ DataTable > .datatable--hover {
     color: $accent-dim;
 }
 
-#saved-message {
+.saved-section {
+    height: 1fr;
+    min-height: 6;
+    margin-top: 1;
+}
+
+.saved-title {
+    height: 1;
+    color: $accent-dim;
+    text-style: bold;
+}
+
+.saved-message {
     height: 1;
     color: $muted;
 }
 
-#saved-table {
+.saved-table {
     height: 1fr;
     margin: 1 0;
 }
 
-#model-status, #keys-status, #costs-status, #data-status, #agent-status, #saved-status {
+#model-status, #keys-status, #costs-status, #data-status, #agent-status, .saved-status {
     width: 1fr;
     height: 3;
     content-align: left middle;

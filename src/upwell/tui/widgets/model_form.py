@@ -9,6 +9,8 @@ from textual.widgets import Button, Input, Select, Static
 from upwell.agent.keys import KeyStore
 from upwell.agent.providers import PRESETS, preset_choices
 
+from .saved_entries import SavedEntries
+
 
 class ModelForm(Vertical):
     def compose(self) -> ComposeResult:
@@ -39,6 +41,12 @@ class ModelForm(Vertical):
             )
             yield Button("Save model", id="model-save", variant="primary")
         yield Static("", id="model-status")
+        yield SavedEntries(
+            "model",
+            include_keyring=True,
+            classes="saved-section",
+            id="model-saved",
+        )
 
     def _current_text(self) -> str:
         config = self.app.config
@@ -78,6 +86,7 @@ class ModelForm(Vertical):
             select.value = provider
         self._fill(provider)
         self.query_one("#model-current", Static).update(self._current_text())
+        self.query_one("#model-saved", SavedEntries).sync_from_config()
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id != "model-provider" or event.value is None:
@@ -109,6 +118,7 @@ class ModelForm(Vertical):
                 status.update(f"Saved {path.name}; key not stored: {exc}")
                 return
             self.query_one("#model-key", Input).value = ""
+            self.app.on_config_changed(self.app.config)
             status.update(f"Saved {path.name} · {provider}/{model} active · key stored")
         else:
             status.update(f"Saved {path.name} · {provider}/{model} active")

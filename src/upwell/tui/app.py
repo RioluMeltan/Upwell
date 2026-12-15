@@ -53,7 +53,6 @@ from .widgets import (
     KeysForm,
     ModelForm,
     Plate,
-    SavedView,
     SourcesView,
     StatusStrip,
     TileState,
@@ -179,7 +178,6 @@ class ConfigView(Vertical):
                 Option("Keys · OS keyring credentials", id="keys"),
                 Option("Data · feed and corpus", id="data"),
                 Option("Agent · workers and animation", id="agent"),
-                Option("Saved · overrides in upwell.toml", id="saved"),
                 Option("Sources · venues and capabilities", id="sources"),
                 id="config-menu",
             )
@@ -194,8 +192,6 @@ class ConfigView(Vertical):
                     yield DataForm(id="data-form")
                 with Vertical(id="agent"):
                     yield AgentForm(id="agent-form")
-                with Vertical(id="saved"):
-                    yield SavedView(id="saved-view")
                 with Vertical(id="sources"):
                     yield SourcesView(id="sources-view")
 
@@ -669,7 +665,7 @@ class UpwellApp(App[None]):
             f"   feed: {self.config.get('data.feed')}"
             f"   workers: {self.config.get('agent.max_workers')}"
         )
-        for form_type in (ModelForm, CostsForm, KeysForm, DataForm, AgentForm, SavedView):
+        for form_type in (ModelForm, CostsForm, KeysForm, DataForm, AgentForm):
             try:
                 self.query_one(form_type).sync_from_config()
             except Exception:

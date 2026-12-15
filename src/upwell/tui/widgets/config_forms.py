@@ -11,6 +11,8 @@ from textual.widgets import Button, DataTable, Input, Select, Static
 from upwell.agent.keys import KeyStore
 from upwell.agent.providers import PRESETS, preset_choices
 
+from .saved_entries import SavedEntries
+
 _SLIPPAGE = ("none", "fixed_bps", "linear", "sqrt_impact")
 
 
@@ -42,6 +44,7 @@ class CostsForm(Vertical):
         with Horizontal(classes="action-row"):
             yield Button("Save costs", id="costs-save", variant="primary")
             yield Static("", id="costs-status")
+        yield SavedEntries("costs", classes="saved-section", id="costs-saved")
 
     def sync_from_config(self) -> None:
         config = self.app.config
@@ -57,6 +60,7 @@ class CostsForm(Vertical):
         select = self.query_one("#costs-slippage", Select)
         if select.value != config.get("costs.slippage"):
             select.value = str(config.get("costs.slippage"))
+        self.query_one("#costs-saved", SavedEntries).sync_from_config()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id != "costs-save":
@@ -166,6 +170,7 @@ class KeysForm(Vertical):
             status.update(f"{provider}: key not stored: {exc}")
             return
         key_input.value = ""
+        self.app.on_config_changed(self.app.config)
         source = self._status_text(provider)
         status.update(f"{provider}: key stored · {source}")
 
@@ -191,6 +196,7 @@ class DataForm(Vertical):
         with Horizontal(classes="action-row"):
             yield Button("Save data", id="data-save", variant="primary")
             yield Static(self._corpus_line(), id="data-status")
+        yield SavedEntries("data", classes="saved-section", id="data-saved")
 
     def _corpus_line(self) -> str:
         from pathlib import Path
@@ -210,6 +216,7 @@ class DataForm(Vertical):
         if select.value != feed:
             select.value = feed
         self.query_one("#data-status", Static).update(self._corpus_line())
+        self.query_one("#data-saved", SavedEntries).sync_from_config()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id != "data-save":
@@ -251,6 +258,12 @@ class AgentForm(Vertical):
         with Horizontal(classes="action-row"):
             yield Button("Save agent", id="agent-save", variant="primary")
             yield Static("", id="agent-status")
+        yield SavedEntries(
+            "agent",
+            include_unassigned=True,
+            classes="saved-section",
+            id="agent-saved",
+        )
 
     def sync_from_config(self) -> None:
         config = self.app.config
@@ -262,6 +275,7 @@ class AgentForm(Vertical):
         animations = self.query_one("#agent-animations", Select)
         if animations.value != state:
             animations.value = state
+        self.query_one("#agent-saved", SavedEntries).sync_from_config()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id != "agent-save":
@@ -275,63 +289,6 @@ class AgentForm(Vertical):
         self.app.on_config_changed(config)
         self.query_one("#agent-status", Static).update(
             f"Saved {path.name} · workers {workers} · animations {'on' if animations else 'off'}"
-        )
-
-
-class SavedView(Vertical):
-    """Every key saved in upwell.toml, removable one by one."""
-
-    def __init__(self, **kwargs: Any) -> None:
-        super().__init__(**kwargs)
-        self._keys: list[str] = []
-
-    def compose(self) -> ComposeResult:
-        yield Static("SAVED · overrides in upwell.toml", id="saved-title")
-        yield Static("", id="saved-message")
-        yield DataTable(id="saved-table")
-        with Horizontal(classes="action-row"):
-            yield Button("Remove selected", id="saved-remove", variant="primary")
-            yield Static("", id="saved-status")
-
-    def sync_from_config(self) -> None:
-        from upwell.config import saved_overrides
-
-        rows = saved_overrides(self.app.root)
-        self._keys = sorted(rows)
-        table = self.query_one("#saved-table", DataTable)
-        table.clear(columns=True)
-        table.add_columns("key", "value")
-        for key in self._keys:
-            table.add_row(key, str(rows[key]))
-        message = self.query_one("#saved-message", Static)
-        if not self._keys:
-            message.update(
-                "No saved overrides — everything is using defaults or environment values."
-            )
-        else:
-            message.update(
-                f"{len(self._keys)} saved key(s); select a row and press Remove selected."
-            )
-            table.move_cursor(row=0, column=0)
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id != "saved-remove":
-            return
-        status = self.query_one("#saved-status", Static)
-        if not self._keys:
-            status.update("nothing to remove")
-            return
-        table = self.query_one("#saved-table", DataTable)
-        row = getattr(table, "cursor_row", 0)
-        if not isinstance(row, int) or row < 0 or row >= len(self._keys):
-            row = 0
-        key = self._keys[row]
-        from upwell.config import remove_saved_override
-
-        config = remove_saved_override(key, self.app.root)
-        self.app.on_config_changed(config)
-        self.query_one("#saved-status", Static).update(
-            f"Removed {key} -> now {config.explain(key)['source']}"
         )
 
 
