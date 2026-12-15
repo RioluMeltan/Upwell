@@ -1,6 +1,6 @@
 Screen {
-    background: #0b0d10;
-    color: #d8d4c8;
+    background: $background;
+    color: $foreground;
 }
 
 #frame {
@@ -10,10 +10,19 @@ Screen {
 #plate {
     width: 32;
     height: 1fr;
-    border-right: solid #2066a8;
+    border-right: solid $border-idle;
     padding: 1;
-    color: #8cc5e3;
+    color: $accent;
     content-align: center top;
+}
+
+#plate.compact {
+    width: 12;
+    padding: 0 1;
+}
+
+#plate.hidden {
+    display: none;
 }
 
 #right {
@@ -23,8 +32,8 @@ Screen {
 
 #top-strip, #status-strip {
     height: 1;
-    background: #11151b;
-    color: #8a93a6;
+    background: $surface;
+    color: $muted;
     padding: 0 1;
 }
 
@@ -40,6 +49,7 @@ Screen {
     height: 10;
     border: none;
     padding: 0 1;
+    color: $foreground;
 }
 
 #tiles {
@@ -52,49 +62,112 @@ Screen {
 
 #chat-separator {
     height: 1;
-    color: #2066a8;
-    background: #11151b;
+    color: $faint;
+    background: $surface;
     overflow: hidden;
 }
 
 #claims-message {
     height: 1fr;
     padding: 1 2;
-    color: #8a93a6;
+    color: $muted;
 }
 
 AgentTile {
-    border: round #2066a8;
+    border: round $border-idle;
     padding: 0 1;
     height: 1fr;
+    background: $background;
 }
 
 AgentTile.running {
-    border: round #3594cc;
+    border: round $accent-dim;
 }
 
 AgentTile.failed {
-    border: round #c74e4e;
+    border: round $down;
 }
 
 #prompt {
     dock: bottom;
-    background: #11151b;
+    background: $surface;
     border: none;
+    color: $accent;
+}
+
+#prompt:focus {
+    background: $surface-hi;
+    border: none;
+    color: $accent;
+}
+
+Input {
+    background: $surface;
+    border: round $border-idle;
+    color: $foreground;
+}
+
+Input:focus {
+    background: $surface-hi;
+    border: round $border-focus;
+}
+
+Input > .input--placeholder {
+    color: $faint;
+}
+
+Select {
+    background: $surface;
+    border: round $border-idle;
+    color: $foreground;
+}
+
+Select:focus {
+    background: $surface-hi;
+    border: round $border-focus;
+}
+
+Button {
+    background: $surface;
+    border: round $border-idle;
+    color: $foreground;
+}
+
+Button:focus {
+    background: $surface-hi;
+    border: round $border-focus;
 }
 
 Footer {
-    background: #11151b;
-    color: #8a93a6;
+    background: $surface;
+    color: $muted;
 }
 
 DataTable, DoorTable {
     height: 1fr;
+    background: $background;
+    color: $foreground;
+}
+
+DataTable > .datatable--header {
+    background: $surface;
+    color: $muted;
+    text-style: bold;
+}
+
+DataTable > .datatable--cursor {
+    background: $surface-hi;
+    color: $accent;
+}
+
+DataTable > .datatable--hover {
+    background: $surface-hi;
 }
 
 #bt-title {
     height: 1;
-    color: #8cc5e3;
+    color: $accent;
+    text-style: bold;
 }
 
 #bt-spark {
@@ -103,7 +176,8 @@ DataTable, DoorTable {
 
 #view-title {
     height: 1;
-    color: #8cc5e3;
+    color: $accent;
+    text-style: bold;
 }
 
 #config-table {
@@ -139,22 +213,23 @@ DataTable, DoorTable {
     width: 16;
     height: 3;
     content-align: left middle;
-    color: #8a93a6;
+    color: $muted;
 }
 
 #model-title, #costs-title, #keys-title, #sources-title {
     height: 1;
-    color: #8cc5e3;
+    color: $accent;
+    text-style: bold;
 }
 
 #model-status, #keys-status, #costs-status {
     height: 1;
-    color: #8a93a6;
+    color: $muted;
 }
 
 #flows-message {
     height: 1;
-    color: #8a93a6;
+    color: $muted;
 }
 
 CommandPalette, CommandLineScreen, InspectorScreen, SweepActionScreen {
@@ -165,8 +240,8 @@ CommandPalette, CommandLineScreen, InspectorScreen, SweepActionScreen {
 #palette-box, #cmdline-box, #inspector-box, #sweep-modal {
     width: 80%;
     max-width: 100;
-    background: #11151b;
-    border: round #2066a8;
+    background: $surface;
+    border: round $border-focus;
     padding: 1;
 }
 
@@ -192,16 +267,18 @@ CommandPalette, CommandLineScreen, InspectorScreen, SweepActionScreen {
 
 #inspector-body, #sweep-body {
     width: 1fr;
+    color: $foreground;
 }
 
 #palette-title, #cmdline-title, #inspector-title, #sweep-title {
     height: 1;
-    color: #8cc5e3;
+    color: $accent;
+    text-style: bold;
 }
 
 #inspector-hint, #sweep-hint {
     height: 1;
-    color: #8a93a6;
+    color: $muted;
 }
 
 #sweep-actions {

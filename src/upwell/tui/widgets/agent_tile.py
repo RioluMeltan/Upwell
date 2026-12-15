@@ -7,7 +7,10 @@ from dataclasses import dataclass, field
 from rich.text import Text
 from textual.widgets import Static
 
+from ..theme import ACCENT_DIM, DOWN, MUTED, TEXT, UP, WARN
+
 _DOT = {"idle": "○", "running": "●", "done": "✓", "failed": "!"}
+_STATUS_COLOR = {"idle": MUTED, "running": WARN, "done": UP, "failed": DOWN}
 
 
 @dataclass
@@ -26,10 +29,20 @@ class AgentTile(Static):
 
     def _content(self) -> Text:
         dot = _DOT.get(self.state.status, "○")
-        header = f"[bold]{self.state.agent_id}[/] [dim]{self.state.role}[/]  {dot}"
-        body = "\n".join(self.state.lines[-3:]) if self.state.lines else "[dim]waiting[/]"
+        color = _STATUS_COLOR.get(self.state.status, MUTED)
+        header = (
+            f"[bold {TEXT}]{self.state.agent_id}[/] [{MUTED}]·[/] "
+            f"[{MUTED}]{self.state.role}[/]  [{color}]{dot}[/]"
+        )
+        body = (
+            "\n".join(f"[{MUTED}]{line}[/]" for line in self.state.lines[-3:])
+            if self.state.lines
+            else f"[{MUTED}]waiting[/]"
+        )
         artifacts = (
-            f"\n[dim]{' · '.join(self.state.artifacts[-2:])}[/]" if self.state.artifacts else ""
+            "\n" + " · ".join(f"[{ACCENT_DIM}]{item}[/]" for item in self.state.artifacts[-2:])
+            if self.state.artifacts
+            else ""
         )
         return Text.from_markup(f"{header}\n{body}{artifacts}")
 

@@ -7,12 +7,13 @@ import time
 from rich.text import Text
 from textual.widgets import Static
 
+from ..theme import ACCENT, ACCENT_DIM, FAINT, MUTED, TEXT
 from . import animated_logo
 
 # Fallbacks only: once mounted, the frame is sized to the plate's content box.
-_GLYPH_WIDTH = 70
-_GLYPH_HEIGHT = 40
-_FRAME_SECONDS = 0.15
+_GLYPH_WIDTH = 100
+_GLYPH_HEIGHT = 60
+_FRAME_SECONDS = 0.35
 _WORDMARK = "U P W E L L"
 
 
@@ -131,10 +132,40 @@ def _GLYPH(elapsed: float, width: int = _GLYPH_WIDTH, height: int = _GLYPH_HEIGH
     )
 
 
+def _glyph_style(char: str) -> str | None:
+    if char in "#%@":
+        return TEXT
+    if char in "=+*":
+        return ACCENT
+    if char in ":-.":
+        return ACCENT_DIM
+    return None
+
+
+def _styled_frame(frame: str) -> Text:
+    text = Text(no_wrap=True, overflow="crop")
+    for row, line in enumerate(frame.splitlines()):
+        if row:
+            text.append("\n")
+        run = ""
+        style: str | None = None
+        for char in line:
+            char_style = _glyph_style(char)
+            if char_style != style and run:
+                text.append(run, style=style)
+                run = ""
+            style = char_style
+            run += char
+        if run:
+            text.append(run, style=style)
+    return text
+
+
 class Plate(Static):
-    def __init__(self, **kwargs) -> None:
+    def __init__(self, *, animated: bool = True, **kwargs) -> None:
         self._started = time.monotonic()
         self._stats: dict[str, str] = {}
+        self._animated = animated
         super().__init__(Text(""), **kwargs)
 
     def set_stats(self, stats: dict[str, str]) -> None:
@@ -143,7 +174,8 @@ class Plate(Static):
 
     def on_mount(self) -> None:
         self._tick()
-        self.set_interval(_FRAME_SECONDS, self._tick)
+        if self._animated:
+            self.set_interval(_FRAME_SECONDS, self._tick)
 
     def on_resize(self, _event) -> None:
         self._tick()
@@ -155,27 +187,31 @@ class Plate(Static):
         size = self.content_size
         if size.width <= 8 or size.height <= 8:
             return 24, 14
+        if self.has_class("compact"):
+            return size.width, max(8, min(size.height, 28))
         reserved = 4 + (1 + len(self._stats) if self._stats else 0)
         return size.width, max(8, min(size.height - reserved, 28))
 
     def _content(self) -> Text:
         width, height = self._glyph_size()
         frame = _render_frame(time.monotonic() - self._started, width, height)
-        text = Text(frame, style="#8cc5e3", no_wrap=True, overflow="crop")
+        text = _styled_frame(frame)
+        if self.has_class("compact"):
+            return text
         text.append("\n")
-        text.append(_WORDMARK.center(width), style="bold")
+        text.append(_WORDMARK.center(width), style=f"bold {ACCENT}")
         text.append("\n")
-        text.append("quant".center(width), style="dim")
+        text.append("quant".center(width), style=MUTED)
         text.append("\n")
-        text.append("harness".center(width), style="dim")
+        text.append("harness".center(width), style=MUTED)
         if self._stats:
             text.append("\n")
-            text.append("─" * width, style="#2066a8")
+            text.append("─" * width, style=FAINT)
             for label, value in self._stats.items():
                 name = label.upper()[:8]
                 room = max(1, width - 8)
                 shown = str(value)[:room]
                 text.append("\n")
-                text.append(f"{name:<8}", style="dim")
-                text.append(shown.rjust(room), style="#8cc5e3")
+                text.append(f"{name:<8}", style=MUTED)
+                text.append(shown.rjust(room), style=TEXT)
         return text

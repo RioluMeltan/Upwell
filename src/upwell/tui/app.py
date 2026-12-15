@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tomllib
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -11,7 +13,6 @@ from typing import Any
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical
-from textual.theme import Theme
 from textual.widgets import (
     ContentSwitcher,
     DataTable,
@@ -42,6 +43,7 @@ from .screens import (
     InspectorScreen,
     SweepActionScreen,
 )
+from .theme import ACCENT, DOWN, MUTED, UP, UPWELL_THEME
 from .widgets import (
     AgentTile,
     CostsForm,
@@ -55,32 +57,6 @@ from .widgets import (
 
 _PERCENT = {"cagr", "max_dd", "cost_drag_ann", "vol_ann", "total_return"}
 
-UPWELL_THEME = Theme(
-    name="upwell",
-    primary="#3594cc",
-    secondary="#2066a8",
-    accent="#8cc5e3",
-    foreground="#d8d4c8",
-    background="#0b0d10",
-    surface="#11151b",
-    panel="#11151b",
-    success="#7fb58c",
-    warning="#c9a227",
-    error="#c74e4e",
-    dark=True,
-    variables={
-        "footer-key-foreground": "#8cc5e3",
-        "footer-key-background": "#11151b",
-        "footer-description-foreground": "#8a93a6",
-        "footer-description-background": "#11151b",
-        "footer-foreground": "#8a93a6",
-        "footer-background": "#11151b",
-        "block-cursor-background": "#3594cc",
-        "block-cursor-foreground": "#0b0d10",
-        "input-selection-background": "#2066a8",
-        "input-selection-foreground": "#d8d4c8",
-    },
-)
 
 _WORKSPACES: dict[str, tuple[str, str]] = {
     "1": ("research", "Research"),
@@ -248,7 +224,7 @@ class UpwellApp(App[None]):
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="frame"):
-            yield Plate(id="plate")
+            yield Plate(id="plate", animated=self._animations_enabled())
             with Vertical(id="right"):
                 yield StatusStrip("no run", id="top-strip")
                 with ContentSwitcher(initial="grid", id="switcher"):
@@ -262,10 +238,11 @@ class UpwellApp(App[None]):
                     yield ClaimsView(id="claims")
                     yield StatsView(id="stats")
                     yield FlowsView(id="flows")
-                yield Input(placeholder="> ask upwell…   (Tab to focus)", id="prompt")
+                yield Input(placeholder="❯  ask upwell…   (Tab to focus)", id="prompt")
                 yield Footer()
 
     def on_mount(self) -> None:
+        self._apply_plate_layout(self.size.width, self.size.height)
         self.refresh_config()
         self._populate_runs()
         self._populate_backtest()
@@ -277,6 +254,38 @@ class UpwellApp(App[None]):
         self._populate_sources()
         self._populate_plate()
         self._populate_tiles()
+
+    def _animations_enabled(self) -> bool:
+        value = self.config.as_dict().get("ui.animations")
+        if value is None:
+            try:
+                table = tomllib.loads((self.root / "upwell.toml").read_text(encoding="utf-8"))
+                value = (table.get("ui") or {}).get("animations")
+            except Exception:
+                value = None
+        if value is None:
+            env = os.environ.get("UPWELL_ANIMATIONS")
+            value = True if env is None else env.strip().lower() not in {"0", "false", "no", "off"}
+        return bool(value)
+
+    def on_resize(self, event: Any) -> None:
+        self._apply_plate_layout(event.size.width, event.size.height)
+
+    def _apply_plate_layout(self, width: int, height: int) -> None:
+        try:
+            plate = self.query_one("#plate", Plate)
+        except Exception:
+            return
+        plate.set_class(width < 100, "compact")
+        plate.set_class(width < 80 or height < 24, "hidden")
+        plate._tick()
+        try:
+            transcript = self.query_one("#transcript", RichLog)
+            # Keep two 2x2 rows at >=14 lines each when the terminal allows it.
+            grid_height = max(1, height - 4)
+            transcript.styles.height = max(2, min(10, grid_height - 30))
+        except Exception:
+            pass
 
     # -- workspaces and config ---------------------------------------------
 
@@ -399,7 +408,7 @@ class UpwellApp(App[None]):
             return
         if command_id == "demo-message":
             self._write_transcript(
-                "[#8cc5e3]demo[/] run `upwell demo` to seed offline backtests; "
+                f"[{ACCENT}]demo[/] run `upwell demo` to seed offline backtests; "
                 "Backtest, Sweep and Stats update from the ledger"
             )
             return
@@ -438,7 +447,7 @@ class UpwellApp(App[None]):
                 return
             self.config = updated
             self.refresh_config()
-            self._write_transcript(f"[#8cc5e3]saved[/] {key} = {parsed!r} → {path.name}")
+            self._write_transcript(f"[{ACCENT}]saved[/] {key} = {parsed!r} → {path.name}")
             return
         if command in {"config reload", "reload", "reload config"}:
             self.reload_config()
@@ -453,7 +462,7 @@ class UpwellApp(App[None]):
         if not text:
             return
         transcript = self._transcript()
-        transcript.write(f"[#8cc5e3]▸ you[/] {text}")
+        transcript.write(f"[{ACCENT}]▸ you[/] {text}")
         if self._agent_running:
             self._pending_prompts.append(text)
             transcript.write(f"[dim]queued — {len(self._pending_prompts)} waiting[/]")
@@ -547,7 +556,7 @@ class UpwellApp(App[None]):
             parsed = raw
         self.selected_params = parsed if isinstance(parsed, dict) else {"params": parsed}
         self._write_transcript(
-            f"[#8cc5e3]sweep[/] trial {row.get('trial')} params selected: "
+            f"[{ACCENT}]sweep[/] trial {row.get('trial')} params selected: "
             f"{json.dumps(self.selected_params, sort_keys=True, default=str)}"
         )
 
@@ -588,7 +597,8 @@ class UpwellApp(App[None]):
     def _agent_finished(self, result: dict[str, Any]) -> None:
         transcript = self._transcript()
         transcript.write(
-            f"[#8cc5e3]✓ run {result.get('run_id')}[/] · {len(result.get('results', []))} worker(s)"
+            f"[{ACCENT}]✓ run {result.get('run_id')}[/] · "
+            f"{len(result.get('results', []))} worker(s)"
         )
         self._populate_runs()
         self._populate_backtest()
@@ -680,7 +690,14 @@ class UpwellApp(App[None]):
             table.add_row(key, _fmt(key, result["metrics"].get(key)))
         store = ArtifactStore(run_id, self.root)
         curve = [float(row["equity"]) for row in read_table_rows(store, result["equity"])]
-        self.query_one("#bt-spark", Sparkline).data = curve
+        spark = self.query_one("#bt-spark", Sparkline)
+        spark.data = curve
+        if len(curve) >= 2 and curve[-1] > curve[0]:
+            spark.styles.color = UP
+        elif len(curve) >= 2 and curve[-1] < curve[0]:
+            spark.styles.color = DOWN
+        else:
+            spark.styles.color = MUTED
 
     def _populate_sweep(self) -> None:
         table = self.query_one("#sweep-table", DataTable)
