@@ -38,7 +38,7 @@ and `factor-mining`.
 `split-hygiene`.
 
 Nothing becomes `1.0.0` until `upwell skills check` passes and the body hash is recorded in
-`skills/index.json`. That loader is phase 4 work (BUILD.md 4.5).
+`skills/index.json`. The loader is built (phase 4.5); `upwell skills check` is green on all eight.
 
 ## Hard rules for anything in this folder
 

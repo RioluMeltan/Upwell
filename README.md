@@ -6,10 +6,12 @@ than asking a bag of vendor tools for opinions.
 
 MIT. `uv`-installable. No account, no telemetry.
 
-**Status:** phases 1–3 ship: substrate + demo + CLI/TUI + agent graph, honest
-evaluation (sweep, walkforward, event engine, leakage probes, null models,
-limits) and text (news/web/social, sentiment with publication lag, cited
-knowledge retrieval).
+**Status:** phases 1–4 ship: substrate + demo + CLI/TUI + agent graph, honest evaluation
+(sweep, walkforward, event engine, leakage probes, null models, limits), text
+(news/web/social, sentiment with publication lag, cited knowledge retrieval), and the harness
+layer (records, memory register, adversarial panel, flows, skills runtime, telemetry, paper
+broker, factor/portfolio/risk tools). Outstanding: `macro` and `filings` are specified but not
+built; compiled kernels (4.9) are not started.
 
 ## Quickstart (offline, no keys)
 
@@ -120,7 +122,8 @@ and where the current key came from.
 `upwell tui` — fixed branding plate with the animated castle, one-line status
 strips, a 2×2 delegation grid, and workspaces:
 
-- `1` Research · `2` grid · `3` Backtest · `4` Sweep · `6` Runs · `7` Config
+- `1`–`9`, `0` — the ten workspaces: grid, research, data, backtest, sweep, models, runs,
+  config, claims, stats, flows (see `docs/TUI.md`)
 - `Esc` back · `q` quit · `Tab` to the prompt
 
 Every number is a door: run ids, artifact hashes and the call that produced them
