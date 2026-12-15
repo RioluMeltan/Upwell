@@ -13,7 +13,7 @@ from . import animated_logo
 # Fallbacks only: once mounted, the frame is sized to the plate's content box.
 _GLYPH_WIDTH = 100
 _GLYPH_HEIGHT = 60
-_FRAME_SECONDS = 0.35
+_FRAME_SECONDS = 0.25
 _WORDMARK = "U P W E L L"
 
 
