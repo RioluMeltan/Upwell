@@ -181,7 +181,7 @@ class ConfigView(Vertical):
 
 class UpwellApp(App[None]):
     CSS_PATH = "theme.tcss"
-    TITLE = "upwell"
+    TITLE = "Upwell"
     AUTO_FOCUS = None
     BINDINGS = [
         Binding("1", "show_research", "research"),

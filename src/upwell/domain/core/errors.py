@@ -1,10 +1,10 @@
-"""Every error upwell raises on purpose, with one base class to catch."""
+"""Every error Upwell raises on purpose, with one base class to catch."""
 
 from __future__ import annotations
 
 
 class UpwellError(Exception):
-    """Base class for deliberate upwell failures."""
+    """Base class for deliberate Upwell failures."""
 
 
 class ConfigError(UpwellError):

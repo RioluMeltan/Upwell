@@ -1,4 +1,4 @@
-"""Minimal CSV market-data source plugin for upwell.
+"""Minimal CSV market-data source plugin for Upwell.
 
 Implements the ``MarketDataSource`` protocol (``bars``, ``universe``,
 ``calendar``). Every method returns an ``Artifact`` handle written through

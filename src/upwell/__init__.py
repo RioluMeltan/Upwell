@@ -1,4 +1,4 @@
-"""upwell — a quant research harness for the terminal.
+"""Upwell — a quant research harness for the terminal.
 
 Nothing heavy is imported here. The core package is stdlib-only; optional
 extras (``data``, ``tui``, ``agent``, ...) are imported lazily at the point of

@@ -1,4 +1,4 @@
-# upwell
+# Upwell
 
 A quant research harness for the terminal. The agent writes and runs code against
 point-in-time data and returns artifacts that can be re-run and diffed — rather

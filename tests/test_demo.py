@@ -22,7 +22,7 @@ def test_demo_runs_both_asset_classes_offline(tmp_path) -> None:
     assert output["results"][0]["symbol"] == "SPY"
     assert output["results"][1]["symbol"] == "BTC-USD"
     text = "\n".join(lines)
-    assert "upwell demo" in text
+    assert "Upwell demo" in text
     assert "repro: upwell repro" in text
     assert any(character in text for character in "▁▂▃▄▅▆▇█")
     assert len(output["steps"]) == 4

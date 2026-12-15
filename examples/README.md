@@ -1,4 +1,4 @@
-# upwell examples
+# Upwell examples
 
 This directory holds runnable plugin skeletons. They stay outside the package
 so `import upwell` never pays for them.

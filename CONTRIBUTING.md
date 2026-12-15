@@ -1,6 +1,6 @@
-# Contributing to upwell
+# Contributing to Upwell
 
-upwell is an MIT-licensed quant research harness. Contributions are welcome —
+Upwell is an MIT-licensed quant research harness. Contributions are welcome —
 bug reports, deterministic checks, data sources, engines, estimators, skills and
 docs. This guide covers setup, the rules that keep results trustworthy, and
 what a pull request must contain.
@@ -81,7 +81,7 @@ Tool outputs must remain JSON-serialisable and artifact-handle based.
 
 ## Plugins
 
-Extend upwell without touching the core through the declared entry-point
+Extend Upwell without touching the core through the declared entry-point
 groups in `pyproject.toml`:
 
 - `upwell.sources` — a `MarketDataSource` (`bars`, `universe`, `calendar`)
@@ -136,6 +136,6 @@ the change is not obvious.
 ## Licence and disclaimer
 
 By contributing you agree your work is released under the repository's MIT
-Licence (`LICENSE`). Nothing in upwell is investment advice: it is research
+Licence (`LICENSE`). Nothing in Upwell is investment advice: it is research
 software with no warranty and no claim of profitability; historical backtests
 are hypothetical and trading decisions are the user's own risk.

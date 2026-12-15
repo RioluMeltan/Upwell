@@ -103,7 +103,7 @@ def run_setup(
     state_file: str | Path | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    out(f"upwell {__version__} — first-run setup")
+    out(f"Upwell {__version__} — first-run setup")
     out("")
     out("Optional pieces (installed extras are marked):")
     for index, extra in enumerate(EXTRAS, start=1):

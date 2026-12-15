@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "upwell-csv"
 version = "0.1.0"
-description = "CSV market-data source plugin for upwell."
+description = "CSV market-data source plugin for Upwell."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

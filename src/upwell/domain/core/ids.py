@@ -25,7 +25,7 @@ def _stamp(now: datetime | None, clock: Clock | None) -> str:
     if moment is None:
         moment = (clock or SystemClock()).now()
     if moment.tzinfo is None or moment.utcoffset() is None:
-        raise ValueError("datetime must be timezone-aware; upwell stores UTC only")
+        raise ValueError("datetime must be timezone-aware; Upwell stores UTC only")
     return moment.astimezone(UTC).strftime("%Y%m%dT%H%M%S")
 
 

@@ -43,7 +43,7 @@ def configure(root: str | Path = ".") -> None:
 TARGET_WORDS = 450  # ~600 tokens at 1.33 tokens/word
 OVERLAP = 0.15
 
-UA = "upwell-corpus-builder/0.1 (research harness; contact: upwell@example.com)"
+UA = "Upwell-corpus-builder/0.1 (research harness; contact: upwell@example.com)"
 
 
 @dataclass

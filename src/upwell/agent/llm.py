@@ -29,7 +29,7 @@ def _principal_prompt() -> str:
         return ""
 
 
-_PLAN_TOOLS = """You are the principal agent of upwell, a quant research harness.
+_PLAN_TOOLS = """You are the principal agent of Upwell, a quant research harness.
 
 Split the request into at most four independent tasks. For each task, name a tool
 only when the tool is the right shortcut; otherwise leave the tool out and the
@@ -50,7 +50,7 @@ Return strict JSON:
 
 PLAN_SYSTEM = "\n\n".join(part for part in (_principal_prompt(), _PLAN_TOOLS) if part)
 
-_WORK_WORKER = """You are a worker in upwell. Answer the task in one short paragraph.
+_WORK_WORKER = """You are a worker in Upwell. Answer the task in one short paragraph.
 Every number you cite must carry its artifact id or run id. If you cannot produce
 evidence, say what is missing instead of guessing."""
 

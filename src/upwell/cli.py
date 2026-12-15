@@ -21,7 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="upwell",
         description="A quant research harness for the terminal.",
     )
-    parser.add_argument("--version", action="version", version=f"upwell {__version__}")
+    parser.add_argument("--version", action="version", version=f"Upwell {__version__}")
     parser.add_argument(
         "--no-setup",
         action="store_true",
@@ -99,7 +99,7 @@ def _tui_available() -> bool:
 
 def _run_tui() -> int:
     if not _tui_available():
-        print('upwell: the TUI needs the [tui] extra: pip install "upwell[tui]"', file=sys.stderr)
+        print('Upwell: the TUI needs the [tui] extra: pip install "upwell[tui]"', file=sys.stderr)
         return 2
     from upwell.tui.app import run_tui
 
@@ -133,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from upwell.setup import is_interactive, run_setup
 
             if not is_interactive():
-                print("upwell: setup is interactive; run it in a terminal", file=sys.stderr)
+                print("Upwell: setup is interactive; run it in a terminal", file=sys.stderr)
                 return 2
             run_setup()
             return 0
@@ -230,7 +230,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
                 report = run_doctor(Path.cwd())
             except Exception as exc:
-                print(f"upwell: doctor failed: {exc}", file=sys.stderr)
+                print(f"Upwell: doctor failed: {exc}", file=sys.stderr)
                 return 2
             if args.json:
                 print(json.dumps(report, indent=2))
@@ -245,13 +245,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _run_tui()
 
         toolbox = Toolbox(Path.cwd())
-        toolbox.open_run(f"upwell {args.command}")
+        toolbox.open_run(f"Upwell {args.command}")
         result = args.tool.dispatch(toolbox, args)
         toolbox.finish("ok")
         print(json.dumps(result, indent=2, default=str))
         return 0
     except UpwellError as exc:
-        print(f"upwell: {exc}", file=sys.stderr)
+        print(f"Upwell: {exc}", file=sys.stderr)
         return 2
 
 

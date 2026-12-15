@@ -12,7 +12,7 @@ UTC = UTC
 def to_iso(value: datetime) -> str:
     """UTC, ISO-8601, fixed microsecond precision. One representation, everywhere."""
     if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError("datetime must be timezone-aware; upwell stores UTC only")
+        raise ValueError("datetime must be timezone-aware; Upwell stores UTC only")
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 

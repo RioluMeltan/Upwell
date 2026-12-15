@@ -18,7 +18,7 @@ from upwell._optional import require
 from upwell.domain.core.clock import SystemClock, to_iso
 
 Fetcher = Callable[..., Any]
-USER_AGENT = "upwell/0.1 (research harness; +https://github.com/upwell/upwell)"
+USER_AGENT = "Upwell/0.1 (research harness; +https://github.com/upwell/upwell)"
 
 
 def _http_get(url: str, params: dict[str, Any] | None = None, **kwargs: Any) -> Any:

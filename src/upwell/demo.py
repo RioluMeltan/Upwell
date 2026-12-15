@@ -46,7 +46,7 @@ def run_demo(
     out: Callable[[str], None] = print,
 ) -> dict[str, Any]:
     box = toolbox or Toolbox(root)
-    box.open_run("upwell demo")
+    box.open_run("Upwell demo")
     results: list[dict[str, Any]] = []
     steps: list[dict[str, Any]] = []
 
@@ -86,7 +86,7 @@ def run_demo(
 
     finished = box.finish("ok", steps=steps)
 
-    out(f"upwell demo · {finished.run_id}")
+    out(f"Upwell demo · {finished.run_id}")
     out("")
     for item in results:
         result = item["result"]
