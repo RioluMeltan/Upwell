@@ -120,11 +120,26 @@ Select {
     background: $surface;
     border: round $border-idle;
     color: $foreground;
+    height: auto;
+}
+
+Select > SelectCurrent {
+    border: none !important;
+    background: transparent;
+    height: 1 !important;
+    min-height: 1;
+    max-height: 1;
+    padding: 0 1;
 }
 
 Select:focus {
     background: $surface-hi;
     border: round $border-focus;
+}
+
+Select:focus > SelectCurrent {
+    border: none !important;
+    background: transparent;
 }
 
 Button {
