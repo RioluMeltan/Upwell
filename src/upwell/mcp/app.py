@@ -126,6 +126,102 @@ def build_quant_server(toolbox: Toolbox) -> Any:
         """Forecast with rolling-origin evaluation and quantiles."""
         return toolbox.forecast(data, column=column, horizon=horizon, model=model, mode=mode)
 
+    @server.tool
+    def factors(
+        action: str = "list", name: str | None = None, expr: str | None = None
+    ) -> dict[str, Any]:
+        """Define, list or show restricted-DSL factors."""
+        return toolbox.factors(action=action, name=name, expr=expr)
+
+    @server.tool
+    def factor_eval(
+        factor: str,
+        panel: dict[str, Any],
+        horizon: int = 1,
+        groups: int = 5,
+        as_of: str | None = None,
+    ) -> dict[str, Any]:
+        """Evaluate a factor cross-sectionally: RankIC, ICIR, HAC t, decay."""
+        return toolbox.factor_eval(factor, panel, horizon=horizon, groups=groups, as_of=as_of)
+
+    @server.tool
+    def optimize(
+        method: str = "min_var",
+        returns: Any = None,
+        constraints: dict[str, Any] | None = None,
+        views: Any = None,
+    ) -> dict[str, Any]:
+        """Optimise portfolio weights and report ex-ante risk."""
+        return toolbox.optimize(
+            method=method, returns=returns, constraints=constraints, views=views
+        )
+
+    @server.tool
+    def rebalance(
+        weights: dict[str, float],
+        positions: dict[str, Any],
+        lots: Any = None,
+        drift_band: float = 0.02,
+        costs: dict[str, Any] | None = None,
+        prices: dict[str, float] | None = None,
+        equity: float | None = None,
+    ) -> dict[str, Any]:
+        """Turn target weights into lot-rounded trades with estimated cost."""
+        return toolbox.rebalance(
+            weights,
+            positions,
+            lots=lots,
+            drift_band=drift_band,
+            costs=costs,
+            prices=prices,
+            equity=equity,
+        )
+
+    @server.tool
+    def risk(
+        portfolio: dict[str, Any], as_of: str | None = None, what: str = "var"
+    ) -> dict[str, Any]:
+        """VaR/CVaR, Kelly fraction or stress scenarios."""
+        return toolbox.risk(portfolio, as_of=as_of, what=what)
+
+    @server.tool
+    def monte_carlo(
+        run_id: str | None = None,
+        method: str = "block_bootstrap",
+        n: int = 1000,
+        seed: int = 8123,
+    ) -> dict[str, Any]:
+        """Block-bootstrap or iid Monte Carlo over a finished run's returns."""
+        return toolbox.monte_carlo(run_id=run_id, method=method, n=n, seed=seed)
+
+    @server.tool
+    def order(
+        action: str = "place",
+        symbol: str | None = None,
+        qty: float = 0.0,
+        type: str = "market",
+        tif: str = "day",
+        limit: float | None = None,
+        order_id: str | None = None,
+        side: str = "buy",
+    ) -> dict[str, Any]:
+        """Paper-only order gate: place, cancel or flatten."""
+        return toolbox.order(
+            action=action,
+            symbol=symbol,
+            qty=qty,
+            type=type,
+            tif=tif,
+            limit=limit,
+            order_id=order_id,
+            side=side,
+        )
+
+    @server.tool
+    def account(what: str = "positions") -> dict[str, Any]:
+        """Paper account snapshot: positions, pnl or orders."""
+        return toolbox.account(what=what)
+
     @server.tool(name="exec")
     def execute(code: str, lang: str = "python", timeout_s: int = 60) -> dict[str, Any]:
         """Run code in the run's scratch directory with a timeout."""
@@ -218,6 +314,76 @@ def build_knowledge_server(toolbox: Toolbox | None = None) -> Any:
         ) -> dict[str, Any]:
             """Cited retrieval over the indexed corpus; k capped at 10."""
             return toolbox.knowledge(query, k=k, filters=filters)
+
+        @server.tool
+        def memory(
+            action: str = "recall",
+            kind: str | None = None,
+            body: dict[str, Any] | None = None,
+            evidence: list[str] | None = None,
+            query: str = "",
+            claim_id: str | None = None,
+            status: str | None = None,
+            reason: str = "",
+            limit: int = 10,
+            as_of: str | None = None,
+        ) -> dict[str, Any]:
+            """Persistent register: claims, pre-registrations, negative results, lessons."""
+            return toolbox.memory(
+                action=action,
+                kind=kind,
+                body=body,
+                evidence=evidence,
+                query=query,
+                claim_id=claim_id,
+                status=status,
+                reason=reason,
+                limit=limit,
+                as_of=as_of,
+            )
+
+        @server.tool
+        def skill(
+            action: str = "list", name: str | None = None, query: str = "", limit: int = 10
+        ) -> dict[str, Any]:
+            """Skill index and progressive disclosure."""
+            return toolbox.skill(action=action, name=name, query=query, limit=limit)
+
+        @server.tool
+        def flow(
+            action: str = "list",
+            name: str | None = None,
+            graph: dict[str, Any] | None = None,
+            params: dict[str, Any] | None = None,
+            run_id: str | None = None,
+        ) -> dict[str, Any]:
+            """Deterministic flows: run, save, validate, compile, list."""
+            return toolbox.flow(action=action, name=name, graph=graph, params=params, run_id=run_id)
+
+        @server.tool
+        def debate(
+            question: str,
+            rounds: int = 3,
+            max_args: int = 4,
+            evidence: list[str] | None = None,
+        ) -> dict[str, Any]:
+            """Bull/bear/judge panel; uncited sides report no_case_made."""
+            return toolbox.debate(question, rounds=rounds, max_args=max_args, evidence=evidence)
+
+        @server.tool
+        def stats(
+            scope: str | None = None,
+            run_id: str | None = None,
+            by: str = "run_id",
+            json: bool = False,
+        ) -> dict[str, Any]:
+            """Telemetry metrics and ledger reconciliation."""
+            return toolbox.stats(scope=scope, run_id=run_id, by=by, json=json)
+
+        @server.tool
+        def delegate(tasks: list[dict[str, Any]], max_workers: int = 4) -> dict[str, Any]:
+            """Delegate tool tasks to a bounded worker set (depth 1)."""
+            return toolbox.delegate(tasks, max_workers=max_workers)
 
     return server
 

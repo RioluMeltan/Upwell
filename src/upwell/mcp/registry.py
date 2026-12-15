@@ -309,3 +309,8 @@ TOOLS: tuple[ToolSpec, ...] = (
 )
 
 BY_NAME = {tool.name: tool for tool in TOOLS}
+
+from .phase4_registry import phase4_tools  # noqa: E402
+
+TOOLS = TOOLS + phase4_tools(Param, ToolSpec)
+BY_NAME = {tool.name: tool for tool in TOOLS}

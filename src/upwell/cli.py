@@ -65,6 +65,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser("setup", help="run the first-run setup wizard")
 
+    records_cmd = subparsers.add_parser("records", help="verify the persistent record chain")
+    records_actions = records_cmd.add_subparsers(dest="records_action", required=True)
+    records_actions.add_parser("verify", help="walk the hash chain and check every record")
+
+    skills_cmd = subparsers.add_parser("skills", help="skill registry checks")
+    skills_actions = skills_cmd.add_subparsers(dest="skills_action", required=True)
+    skills_actions.add_parser("check", help="validate bundled and project skills")
+
     install = subparsers.add_parser("install", help="install demo data or the retrieval corpus")
     install_actions = install.add_subparsers(dest="install_action", required=True)
     corpus = install_actions.add_parser("corpus", help="fetch and embed the RAG corpus")
@@ -243,6 +251,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if report["ok"] else 1
         if args.command == "tui":
             return _run_tui()
+        if args.command == "records":
+            toolbox = Toolbox(Path.cwd())
+            toolbox.open_run("records verify")
+            result = toolbox.records_verify()
+            ok = bool(result.get("ok", False))
+            toolbox.finish("ok" if ok else "error")
+            print(json.dumps(result, indent=2, default=str))
+            return 0 if ok else 1
+        if args.command == "skills":
+            toolbox = Toolbox(Path.cwd())
+            toolbox.open_run("skills check")
+            result = toolbox.skill(action="check")
+            ok = bool(result.get("ok", False))
+            toolbox.finish("ok" if ok else "error")
+            print(json.dumps(result, indent=2, default=str))
+            return 0 if ok else 1
 
         toolbox = Toolbox(Path.cwd())
         toolbox.open_run(f"Upwell {args.command}")

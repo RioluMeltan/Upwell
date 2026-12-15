@@ -58,6 +58,20 @@ def _minimal_argv(name: str) -> list[str]:
         "fit": ["fit", "--data", "art_x", "--features", "open", "high"],
         "predict": ["predict", "--model-id", "mdl_x", "--data", "art_x"],
         "forecast": ["forecast", "--data", "art_x"],
+        "memory": ["memory", "--action", "recall"],
+        "skill": ["skill", "--action", "list"],
+        "flow": ["flow", "--action", "list"],
+        "debate": ["debate", "--question", "does momentum work"],
+        "stats": ["stats", "--json"],
+        "factors": ["factors", "--action", "list"],
+        "factor_eval": ["factor_eval", "--factor", "rank(close)", "--panel", "{}"],
+        "optimize": ["optimize"],
+        "rebalance": ["rebalance", "--weights", "{}", "--positions", "{}"],
+        "risk": ["risk", "--portfolio", "{}"],
+        "monte_carlo": ["monte_carlo"],
+        "order": ["order", "--action", "place"],
+        "account": ["account"],
+        "delegate": ["delegate", "--tasks", "[]"],
     }[name]
 
 

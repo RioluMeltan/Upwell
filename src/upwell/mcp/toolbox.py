@@ -46,9 +46,10 @@ from upwell.domain.quant.costs import CostModel
 from upwell.domain.quant.metrics import summarise
 from upwell.domain.quant.sentiment import score_items
 from upwell.limits import limits_report
+from upwell.mcp.phase4_service import Phase4Mixin
 
 
-class Toolbox:
+class Toolbox(Phase4Mixin):
     def __init__(
         self,
         root: str | Path = ".",
