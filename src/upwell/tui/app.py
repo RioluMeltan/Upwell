@@ -268,7 +268,7 @@ class UpwellApp(App[None]):
                     yield ClaimsView(id="claims")
                     yield StatsView(id="stats")
                     yield FlowsView(id="flows")
-                yield Input(placeholder="❯  ask upwell…   (Tab to focus)", id="prompt")
+                yield Input(placeholder="❯  Ask Upwell…   (Tab to focus)", id="prompt")
                 yield Footer()
 
     def on_mount(self) -> None:
@@ -321,6 +321,8 @@ class UpwellApp(App[None]):
 
     def _show(self, name: str) -> None:
         self.query_one("#switcher", ContentSwitcher).current = name
+        # Ask Upwell belongs to the Grid workspace only.
+        self.query_one("#prompt", Input).display = name == "grid"
         # Leaving focus inside a hidden workspace traps keystrokes in that form.
         self.screen.set_focus(None)
 

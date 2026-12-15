@@ -75,6 +75,24 @@ def test_grid_puts_tiles_first_with_a_separator_then_transcript(tmp_path) -> Non
     asyncio.run(scenario())
 
 
+def test_ask_upwell_prompt_is_only_visible_in_the_grid(tmp_path) -> None:
+    app = UpwellApp(tmp_path)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(120, 50)) as pilot:
+            prompt = app.query_one("#prompt", Input)
+            assert prompt.placeholder == "❯  Ask Upwell…   (Tab to focus)"
+            assert prompt.display is True
+            await pilot.press("3")
+            assert prompt.display is False
+            await pilot.press("7")
+            assert prompt.display is False
+            await pilot.press("2")
+            assert prompt.display is True
+
+    asyncio.run(scenario())
+
+
 def test_escape_clears_focus_and_returns_to_the_grid(tmp_path) -> None:
     app = UpwellApp(tmp_path)
 
