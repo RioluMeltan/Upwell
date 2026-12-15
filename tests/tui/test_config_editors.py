@@ -3,11 +3,34 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 
 from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from upwell.agent.keys import KeyStore
+from upwell.requirements import REQUIREMENTS
 from upwell.tui.app import UpwellApp
+from upwell.tui.widgets import access_form as access_form_module
+
+
+def _fake_keyring(monkeypatch) -> dict[tuple[str, str], str]:
+    store: dict[tuple[str, str], str] = {}
+
+    class FakeKeyring:
+        @classmethod
+        def get_password(cls, service: str, account: str) -> str | None:
+            return store.get((service, account))
+
+        @classmethod
+        def set_password(cls, service: str, account: str, secret: str) -> None:
+            store[(service, account)] = secret
+
+        @classmethod
+        def delete_password(cls, service: str, account: str) -> None:
+            store.pop((service, account), None)
+
+    monkeypatch.setitem(sys.modules, "keyring", FakeKeyring)
+    return store
 
 
 def test_costs_editor_writes_config_and_updates_app(tmp_path) -> None:
@@ -114,13 +137,13 @@ def test_settings_menu_switches_panes_and_forms_apply_immediately(tmp_path) -> N
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.press("7")
             menu = app.query_one("#config-menu", OptionList)
-            assert menu.option_count == 6
+            assert menu.option_count == 7
             switcher = app.query_one("#config-pane")
             assert switcher.current == "models"
             menu.highlighted = 1
             await pilot.pause()
             assert switcher.current == "costs"
-            menu.highlighted = 4
+            menu.highlighted = 5
             await pilot.pause()
             assert switcher.current == "agent"
 
@@ -130,7 +153,7 @@ def test_settings_menu_switches_panes_and_forms_apply_immediately(tmp_path) -> N
             await pilot.pause()
             assert "workers: 2" in str(app.query_one("#config-summary", Static).content)
 
-            menu.highlighted = 3
+            menu.highlighted = 4
             await pilot.pause()
             app.query_one("#data-feed", Select).value = "binance"
             app.query_one("#data-save", Button).press()
@@ -164,7 +187,7 @@ def test_saved_overrides_live_in_their_own_tabs_and_remove(tmp_path) -> None:
             cost_rows = [tuple(costs_table.get_row_at(row)) for row in range(costs_table.row_count)]
             assert ("costs.commission_bps", "1.5", "upwell.toml") in cost_rows
 
-            menu.highlighted = 4
+            menu.highlighted = 5
             await pilot.pause()
             agent_table = app.query_one("#agent-saved-table", DataTable)
             assert agent_table.row_count == 0
@@ -200,6 +223,98 @@ def test_saved_overrides_live_in_their_own_tabs_and_remove(tmp_path) -> None:
     assert app.config.get("agent.max_workers") == 4
     assert app.config.get("ui.animations") is False
     assert app.config.get("costs.commission_bps") == 1.5
+
+
+def test_access_tab_lists_requirements_and_saves_removes_keys(tmp_path, monkeypatch) -> None:
+    store = _fake_keyring(monkeypatch)
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    app = UpwellApp(tmp_path)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(120, 36)) as pilot:
+            await pilot.press("7")
+            menu = app.query_one("#config-menu", OptionList)
+            menu.highlighted = 3
+            await pilot.pause()
+            form = app.query_one("#access-form")
+            assert len(form.query(".access-row")) == len(REQUIREMENTS)
+            assert "no setup needed" in str(
+                app.query_one("#access-line-market-data", Static).content
+            )
+            assert "needs FRED_API_KEY" in str(app.query_one("#access-status-fred", Static).content)
+            alpaca_inputs = list(app.query("#access-row-alpaca Input"))
+            assert len(alpaca_inputs) == 2
+            assert all(field.password is True for field in alpaca_inputs)
+
+            app.query_one("#access-input-fred-0", Input).value = "fake-key"
+            app.query_one("#access-save-fred", Button).press()
+            await pilot.pause()
+            assert store[("upwell", "fred")] == "fake-key"
+            assert "✓" in str(app.query_one("#access-line-fred", Static).content)
+
+            monkeypatch.setattr(
+                access_form_module,
+                "probe_requirement",
+                lambda *args, **kwargs: (False, "401 from provider"),
+            )
+            app.query_one("#access-test-fred", Button).press()
+            await pilot.pause()
+            status_text = str(app.query_one("#access-status-fred", Static).content)
+            assert "Test failed" in status_text
+            assert "401 from provider" in status_text
+
+            app.query_one("#access-remove-fred", Button).press()
+            await pilot.pause()
+            assert ("upwell", "fred") not in store
+            assert "needs FRED_API_KEY" in str(app.query_one("#access-status-fred", Static).content)
+
+    asyncio.run(scenario())
+
+
+def test_access_tab_renders_without_keyring_backend(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        "upwell.requirements.require",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("no backend")),
+    )
+    monkeypatch.setenv("FRED_API_KEY", "env-key")
+    app = UpwellApp(tmp_path)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.press("7")
+            menu = app.query_one("#config-menu", OptionList)
+            menu.highlighted = 3
+            await pilot.pause()
+            keyring_line = app.query_one("#access-line-keyring", Static)
+            assert "keys come from env vars" in str(keyring_line.content)
+            assert "✓" in str(app.query_one("#access-line-fred", Static).content)
+            assert "env:FRED_API_KEY" in str(app.query_one("#access-status-fred", Static).content)
+
+    asyncio.run(scenario())
+
+
+def test_access_tab_has_no_horizontal_clipping_at_small_sizes(tmp_path, monkeypatch) -> None:
+    _fake_keyring(monkeypatch)
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    app = UpwellApp(tmp_path)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.press("7")
+            menu = app.query_one("#config-menu", OptionList)
+            menu.highlighted = 3
+            await pilot.pause()
+            form = app.query_one("#access-form")
+            right = form.region.x + form.region.width
+            for row in form.query(".access-row"):
+                assert row.region.x + row.region.width <= right
+                for child in row.children:
+                    assert child.region.x + child.region.width <= right
+            for button in form.query(".access-actions Button"):
+                assert button.region.height == 3
+
+    asyncio.run(scenario())
 
 
 def test_model_tab_shows_and_removes_saved_provider_keys(tmp_path, monkeypatch) -> None:
@@ -272,7 +387,7 @@ def test_sources_pane_lists_toolbox_sources(tmp_path) -> None:
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.press("7")
             table = app.query_one("#sources-table", DataTable)
-            assert table.row_count == 2
+            assert table.row_count == 4
             first = table.get_row_at(0)
             assert first[0] == "demo"
             assert first[1] == "no"
@@ -280,5 +395,9 @@ def test_sources_pane_lists_toolbox_sources(tmp_path) -> None:
             second = table.get_row_at(1)
             assert second[0] == "binance"
             assert second[1] == "yes"
+            rows = {table.get_row_at(index)[0]: table.get_row_at(index) for index in range(4)}
+            assert rows["fred"][2] == "yes"
+            assert rows["edgar"][2] == "no"
+            assert "SEC_USER_AGENT" in str(rows["edgar"][4])
 
     asyncio.run(scenario())

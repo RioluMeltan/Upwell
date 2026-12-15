@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
     "model.score_model": "",
     "data.feed": "demo",
     "data.binance_base_url": "https://data-api.binance.vision",
+    "sources.sec_user_agent": "",
     "rag.root": "rag",
     "tools.enabled": ["bars", "calendar", "artifact", "exec", "backtest", "delegate"],
     "costs.commission_bps": 0.5,

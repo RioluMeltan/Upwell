@@ -15,7 +15,7 @@ from upwell.config import remove_saved_override, saved_overrides
 _TAB_PREFIXES: dict[str, tuple[str, ...]] = {
     "model": ("model.",),
     "costs": ("costs.",),
-    "data": ("data.", "rag.", "runs.", "demo."),
+    "data": ("data.", "rag.", "runs.", "demo.", "sources."),
     "agent": ("agent.", "ui.", "tools."),
 }
 

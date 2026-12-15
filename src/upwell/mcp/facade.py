@@ -36,6 +36,8 @@ TOOLS_BY_SERVER: dict[str, tuple[str, ...]] = {
         "news",
         "web_fetch",
         "social",
+        "macro",
+        "filings",
     ),
     "knowledge": (
         "limits",

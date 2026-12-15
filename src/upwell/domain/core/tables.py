@@ -17,10 +17,18 @@ def write_table_artifact(
     name: str,
     as_of: str | None = None,
     provenance: Provenance | None = None,
+    columns: Sequence[str] | None = None,
 ) -> Artifact:
     pyarrow = require("pyarrow", extra="data")
     parquet = require("pyarrow.parquet", extra="data")
-    table = pyarrow.Table.from_pylist(list(rows))
+    if rows:
+        table = pyarrow.Table.from_pylist(list(rows))
+    elif columns:
+        table = pyarrow.table(
+            {str(column): pyarrow.array([], type=pyarrow.string()) for column in columns}
+        )
+    else:
+        table = pyarrow.Table.from_pylist([])
     sink = pyarrow.BufferOutputStream()
     parquet.write_table(table, sink)
     return store.write_bytes(

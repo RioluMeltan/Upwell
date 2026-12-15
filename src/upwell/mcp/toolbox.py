@@ -30,7 +30,9 @@ from upwell.domain.data.calendar import VenueCalendar
 from upwell.domain.data.instruments import AssetClass, Instrument, InstrumentMaster
 from upwell.domain.data.sources import text as text_sources
 from upwell.domain.data.sources.binance import BinanceSource
+from upwell.domain.data.sources.edgar import EdgarSource, RateLimiter
 from upwell.domain.data.sources.fixture import FixtureSource
+from upwell.domain.data.sources.fred import FredSource
 from upwell.domain.data.store import LakeStore
 from upwell.domain.engines.event import event_backtest
 from upwell.domain.engines.news import news_backtest
@@ -47,6 +49,7 @@ from upwell.domain.quant.metrics import summarise
 from upwell.domain.quant.sentiment import score_items
 from upwell.limits import limits_report
 from upwell.mcp.phase4_service import Phase4Mixin
+from upwell.requirements import gate_tool, resolve_credential
 
 
 class Toolbox(Phase4Mixin):
@@ -56,10 +59,16 @@ class Toolbox(Phase4Mixin):
         *,
         config: Config | None = None,
         clock: Clock | None = None,
+        fred_fetch: Any | None = None,
+        edgar_fetch: Any | None = None,
+        edgar_rate_limiter: RateLimiter | None = None,
     ) -> None:
         self.root = Path(root)
         self.config = config or Config.load(root)
         self.clock = clock or SystemClock()
+        self.fred_fetch = fred_fetch
+        self.edgar_fetch = edgar_fetch
+        self.edgar_rate_limiter = edgar_rate_limiter
         self.ledger = Ledger(self.root, clock=self.clock)
         self.lake = LakeStore(self.root / str(self.config.get("data.root")))
         self.instruments: InstrumentMaster = load_instruments()
@@ -197,6 +206,68 @@ class Toolbox(Phase4Mixin):
         self._record(artifact)
         return artifact.to_dict()
 
+    def _data_root(self) -> Path:
+        root = Path(str(self.config.get("data.root") or "data"))
+        return root if root.is_absolute() else self.root / root
+
+    @gate_tool("macro")
+    def macro(
+        self,
+        series_ids: Sequence[str] | str,
+        provider: str = "fred",
+        vintage: str | None = None,
+        as_of: str | None = None,
+    ) -> dict[str, Any]:
+        if not as_of:
+            raise ConfigError("macro requires as_of")
+        ids = [series_ids] if isinstance(series_ids, str) else list(series_ids)
+        values, _source = resolve_credential("fred", root=self.root, config=self.config)
+        api_key = values.get("FRED_API_KEY") if values else None
+        source = FredSource(
+            self._data_root(),
+            self.store,
+            api_key=api_key,
+            fetch=self.fred_fetch,
+        )
+        artifact = source.macro(
+            ids,
+            provider=provider,
+            vintage=vintage,
+            as_of=as_of,
+        )
+        self._record(artifact)
+        return artifact.to_dict()
+
+    @gate_tool("filings")
+    def filings(
+        self,
+        identifier: str | None = None,
+        forms: Sequence[str] | str | None = None,
+        since: str | None = None,
+        as_of: str | None = None,
+        *,
+        ticker: str | None = None,
+        cik: str | None = None,
+    ) -> dict[str, Any]:
+        target = identifier or ticker or cik
+        if not target:
+            raise ConfigError("filings requires a ticker or CIK")
+        if not as_of:
+            raise ConfigError("filings requires as_of")
+        values, _source = resolve_credential("sec-ua", root=self.root, config=self.config)
+        user_agent = values.get("SEC_USER_AGENT", "") if values else ""
+        source = EdgarSource(
+            self._data_root(),
+            self.store,
+            user_agent=user_agent,
+            config=self.config,
+            fetch=self.edgar_fetch,
+            rate_limiter=self.edgar_rate_limiter,
+        )
+        artifact = source.filings(target, forms=forms, since=since, as_of=as_of)
+        self._record(artifact)
+        return artifact.to_dict()
+
     def artifact(self, artifact_id: str, as_: str = "meta") -> Any:
         store, artifact = self._find(artifact_id)
         if as_ == "meta":
@@ -267,6 +338,20 @@ class Toolbox(Phase4Mixin):
                 "requires_key": False,
                 "asset_classes": ["crypto"],
                 "notes": "public market data; BTCUSDT style pairs",
+            },
+            {
+                "name": "fred",
+                "live": True,
+                "requires_key": True,
+                "asset_classes": ["macro"],
+                "notes": "FRED/ALFRED macro series; needs FRED_API_KEY",
+            },
+            {
+                "name": "edgar",
+                "live": True,
+                "requires_key": False,
+                "asset_classes": ["filings"],
+                "notes": "needs SEC_USER_AGENT contact",
             },
         ]
 

@@ -1,10 +1,12 @@
-"""Drive UpwellApp headlessly at four sizes and export one SVG per size."""
+"""Drive UpwellApp headlessly at four sizes and export grid and Access snapshots."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 from pathlib import Path
+
+from textual.widgets import OptionList
 
 from upwell.tui.app import UpwellApp
 
@@ -20,6 +22,18 @@ async def capture(root: Path, out: Path) -> list[Path]:
             await pilot.pause()
             svg = app.export_screenshot()
             path = out / f"upwell-{width}x{height}.svg"
+            path.write_text(svg, encoding="utf-8")
+            written.append(path)
+
+        app = UpwellApp(root)
+        async with app.run_test(size=(width, height)) as pilot:
+            await pilot.press("7")
+            await pilot.pause()
+            menu = app.query_one("#config-menu", OptionList)
+            menu.highlighted = 3
+            await pilot.pause()
+            svg = app.export_screenshot()
+            path = out / f"upwell-access-{width}x{height}.svg"
             path.write_text(svg, encoding="utf-8")
             written.append(path)
     return written

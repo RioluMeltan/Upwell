@@ -51,6 +51,37 @@ class AmbiguousInstrument(UpwellError):
     """A ticker resolved to more than one instrument."""
 
 
+class ToolUnavailable(UpwellError):
+    """A tool is registered but one of its access requirements is missing."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        tool: str | None = None,
+        requirement: str | None = None,
+        env: tuple[str, ...] = (),
+        state: str = "missing_key",
+        setup_hint: str = "",
+    ) -> None:
+        super().__init__(message)
+        self.tool = tool
+        self.requirement = requirement
+        self.env = tuple(env)
+        self.state = state
+        self.setup_hint = setup_hint
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "error": str(self),
+            "tool": self.tool,
+            "requirement": self.requirement,
+            "state": self.state,
+            "env": list(self.env),
+            "setup_hint": self.setup_hint,
+        }
+
+
 class OptionalDependencyError(UpwellError):
     """An optional extra is required for this call and is not installed."""
 

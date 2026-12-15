@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import sys
 from collections.abc import Sequence
@@ -11,9 +12,18 @@ from pathlib import Path
 
 from upwell import __version__
 from upwell.config import Config
-from upwell.domain.core.errors import UpwellError
+from upwell.domain.core.errors import ToolUnavailable, UpwellError
 from upwell.mcp.registry import TOOLS
 from upwell.mcp.toolbox import Toolbox
+from upwell.requirements import (
+    get_requirement,
+    probe_requirement,
+    remove_credential,
+    set_credential,
+    status,
+    status_for_tool,
+    tool_disabled_result,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,6 +61,20 @@ def build_parser() -> argparse.ArgumentParser:
     models = subparsers.add_parser("models", help="list model providers and the configured one")
     model_actions = models.add_subparsers(dest="models_action", required=True)
     model_actions.add_parser("list", help="presets, configured model and key source")
+
+    credentials = subparsers.add_parser(
+        "credentials", help="list, set, test or remove non-model access credentials"
+    )
+    credential_actions = credentials.add_subparsers(dest="credentials_action", required=True)
+    credential_list = credential_actions.add_parser("list", help="list every access requirement")
+    credential_list.add_argument("--json", action="store_true")
+    for action_name, action_help in (
+        ("set", "store one credential in the OS keyring (hidden prompt)"),
+        ("test", "make one cheap authenticated provider call"),
+        ("remove", "remove the stored keyring credential"),
+    ):
+        action_parser = credential_actions.add_parser(action_name, help=action_help)
+        action_parser.add_argument("id", help="requirement id from `upwell credentials list`")
 
     agent = subparsers.add_parser("agent", help="plan, delegate and report with a live model")
     agent.add_argument("prompt", nargs="+")
@@ -166,6 +190,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 print(json.dumps(config.explain(args.key), indent=2))
             return 0
+        if args.command == "credentials":
+            return _run_credentials(args)
         if args.command == "models":
             from upwell.agent.keys import KeyStore
             from upwell.agent.llm import ModelSettings
@@ -268,15 +294,81 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(result, indent=2, default=str))
             return 0 if ok else 1
 
+        tool_name = args.tool.name
+        gate = status_for_tool(tool_name, root=Path.cwd())
+        if gate is not None and not gate[1].ready:
+            print(json.dumps(tool_disabled_result(tool_name, gate), indent=2), file=sys.stderr)
+            return 1
         toolbox = Toolbox(Path.cwd())
         toolbox.open_run(f"Upwell {args.command}")
         result = args.tool.dispatch(toolbox, args)
         toolbox.finish("ok")
         print(json.dumps(result, indent=2, default=str))
         return 0
+    except ToolUnavailable as exc:
+        print(json.dumps(exc.to_dict(), indent=2), file=sys.stderr)
+        return 1
     except UpwellError as exc:
         print(f"Upwell: {exc}", file=sys.stderr)
         return 2
+
+
+def _run_credentials(args: argparse.Namespace) -> int:
+    action = args.credentials_action
+    root = Path.cwd()
+    if action == "list":
+        items = status(root)
+        if args.json:
+            print(json.dumps([item.to_dict() for item in items], indent=2))
+        else:
+            for item in items:
+                mark = "✓" if item.ready else "!"
+                print(f"{mark} {item.id:<16} {item.state:<15} {item.label:<30} {item.detail}")
+                if not item.ready and item.setup_hint:
+                    print(f"    setup: {item.setup_hint}")
+        return 0
+    req = get_requirement(args.id)
+    if req is None:
+        print(f"Upwell: unknown requirement: {args.id}", file=sys.stderr)
+        return 1
+    if action == "set":
+        if req.kind not in {"key", "multi_key", "header"}:
+            print(f"Upwell: {req.id} does not store a credential", file=sys.stderr)
+            return 1
+        values: dict[str, str] = {}
+        for variable in req.env:
+            try:
+                value = getpass.getpass(f"{variable}: ")
+            except Exception as exc:
+                print(f"Upwell: could not read {variable}: {exc}", file=sys.stderr)
+                return 1
+            if not value.strip():
+                print(f"Upwell: missing value for {variable}", file=sys.stderr)
+                return 1
+            values[variable] = value.strip()
+        try:
+            item = set_credential(req.id, values, root=root)
+        except Exception as exc:
+            print(f"Upwell: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(item.to_dict(), indent=2))
+        return 0
+    if action == "test":
+        ok, detail = probe_requirement(req.id, root=root)
+        if not ok:
+            print(f"Upwell: {detail}", file=sys.stderr)
+            return 1
+        print(json.dumps({"id": req.id, "ok": True, "detail": detail}, indent=2))
+        return 0
+    if action == "remove":
+        try:
+            item = remove_credential(req.id, root=root)
+        except Exception as exc:
+            print(f"Upwell: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(item.to_dict(), indent=2))
+        return 0
+    return 1
 
 
 def _parse_value(raw: str, current: object) -> object:

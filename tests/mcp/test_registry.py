@@ -58,6 +58,8 @@ def _minimal_argv(name: str) -> list[str]:
         "fit": ["fit", "--data", "art_x", "--features", "open", "high"],
         "predict": ["predict", "--model-id", "mdl_x", "--data", "art_x"],
         "forecast": ["forecast", "--data", "art_x"],
+        "macro": ["macro", "--series-ids", "DGS10", "--as-of", "2024-12-31T21:00:00Z"],
+        "filings": ["filings", "AAPL", "--as-of", "2024-12-31T21:00:00Z"],
         "memory": ["memory", "--action", "recall"],
         "skill": ["skill", "--action", "list"],
         "flow": ["flow", "--action", "list"],

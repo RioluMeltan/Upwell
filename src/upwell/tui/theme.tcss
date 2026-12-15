@@ -206,7 +206,7 @@ DataTable > .datatable--hover {
 }
 
 #config-menu {
-    width: 42;
+    width: 34;
     height: 1fr;
     background: $surface;
     border: round $border-idle;
@@ -227,7 +227,7 @@ DataTable > .datatable--hover {
     background: $surface;
 }
 
-#model-form, #costs-form, #keys-form, #data-form, #agent-form, #sources-view {
+#model-form, #costs-form, #keys-form, #access-form, #data-form, #agent-form, #sources-view {
     height: 1fr;
     padding: 1;
     background: $surface;
@@ -273,10 +273,71 @@ DataTable > .datatable--hover {
     color: $muted;
 }
 
-#model-title, #costs-title, #keys-title, #data-title, #agent-title, #saved-title, #sources-title {
+#model-title, #costs-title, #keys-title, #access-title, #data-title, #agent-title,
+#saved-title, #sources-title {
     height: 1;
     color: $accent;
     text-style: bold;
+}
+
+#access-message {
+    height: 1;
+    color: $muted;
+}
+
+#access-list {
+    height: 1fr;
+    margin-top: 1;
+}
+
+.access-row {
+    height: auto;
+    margin-bottom: 1;
+}
+
+.access-line {
+    height: auto;
+    min-height: 1;
+}
+
+.access-ok {
+    color: $up;
+}
+
+.access-warn {
+    color: $warn;
+}
+
+.access-down {
+    color: $down;
+}
+
+.access-inputs {
+    height: 3;
+}
+
+.access-inputs Input {
+    width: 1fr;
+    margin-right: 1;
+}
+
+.access-actions {
+    height: 3;
+}
+
+.access-actions Button {
+    width: 1fr;
+    min-width: 0;
+    height: 3;
+    min-height: 3;
+    padding: 0;
+    margin-right: 1;
+}
+
+.access-status {
+    height: auto;
+    min-height: 1;
+    color: $muted;
 }
 
 #model-current {

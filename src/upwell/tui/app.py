@@ -46,6 +46,7 @@ from .screens import (
 )
 from .theme import ACCENT, DOWN, MUTED, UP, UPWELL_THEME
 from .widgets import (
+    AccessForm,
     AgentForm,
     AgentTile,
     CostsForm,
@@ -176,6 +177,7 @@ class ConfigView(Vertical):
                 Option("Models · provider, model id, endpoint", id="models"),
                 Option("Costs · commission, spread, slippage, impact", id="costs"),
                 Option("Keys · OS keyring credentials", id="keys"),
+                Option("Access · provider keys, extras, services", id="access"),
                 Option("Data · feed and corpus", id="data"),
                 Option("Agent · workers and animation", id="agent"),
                 Option("Sources · venues and capabilities", id="sources"),
@@ -188,6 +190,8 @@ class ConfigView(Vertical):
                     yield CostsForm(id="costs-form")
                 with Vertical(id="keys"):
                     yield KeysForm(id="keys-form")
+                with Vertical(id="access"):
+                    yield AccessForm(id="access-form")
                 with Vertical(id="data"):
                     yield DataForm(id="data-form")
                 with Vertical(id="agent"):
@@ -667,7 +671,7 @@ class UpwellApp(App[None]):
             f"   feed: {self.config.get('data.feed')}"
             f"   workers: {self.config.get('agent.max_workers')}"
         )
-        for form_type in (ModelForm, CostsForm, KeysForm, DataForm, AgentForm):
+        for form_type in (ModelForm, CostsForm, KeysForm, AccessForm, DataForm, AgentForm):
             try:
                 self.query_one(form_type).sync_from_config()
             except Exception:

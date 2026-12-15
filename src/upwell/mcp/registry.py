@@ -306,6 +306,32 @@ TOOLS: tuple[ToolSpec, ...] = (
             Param("mode", "--mode", default="rolling"),
         ),
     ),
+    ToolSpec(
+        "macro",
+        "Vintage-aware FRED/ALFRED macro series; realtime_start=realtime_end=as_of.",
+        "data",
+        "macro",
+        (
+            Param("series_ids", "--series-ids", required=True, nargs="+"),
+            Param("provider", "--provider", default="fred"),
+            Param("vintage", "--vintage", default=None),
+            Param("as_of", "--as-of", required=True),
+        ),
+    ),
+    ToolSpec(
+        "filings",
+        "SEC EDGAR filings filtered on acceptance datetime, never period end.",
+        "data",
+        "filings",
+        (
+            Param("identifier", nargs="?", default=None, help="ticker or CIK"),
+            Param("ticker", "--ticker", default=None),
+            Param("cik", "--cik", default=None),
+            Param("forms", "--forms", nargs="+", default=None),
+            Param("since", "--since", default=None),
+            Param("as_of", "--as-of", required=True),
+        ),
+    ),
 )
 
 BY_NAME = {tool.name: tool for tool in TOOLS}

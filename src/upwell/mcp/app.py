@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from upwell.mcp.toolbox import Toolbox
+from upwell.requirements import gated_toolbox
 
 
 def build_quant_server(toolbox: Toolbox) -> Any:
     from fastmcp import FastMCP
 
+    toolbox = cast(Any, gated_toolbox(toolbox))
     server = FastMCP("quant")
 
     @server.tool
@@ -233,6 +235,7 @@ def build_quant_server(toolbox: Toolbox) -> Any:
 def build_data_server(toolbox: Toolbox) -> Any:
     from fastmcp import FastMCP
 
+    toolbox = cast(Any, gated_toolbox(toolbox))
     server = FastMCP("data")
 
     @server.tool
@@ -292,6 +295,36 @@ def build_data_server(toolbox: Toolbox) -> Any:
         """Timestamped public posts per site."""
         return toolbox.social(query, sites=sites, since=since, limit=limit)
 
+    @server.tool
+    def macro(
+        series_ids: list[str],
+        as_of: str,
+        provider: str = "fred",
+        vintage: str | None = None,
+    ) -> dict[str, Any]:
+        """Vintage-aware FRED/ALFRED macro series."""
+        return toolbox.macro(
+            series_ids,
+            provider=provider,
+            vintage=vintage,
+            as_of=as_of,
+        )
+
+    @server.tool
+    def filings(
+        identifier: str,
+        as_of: str,
+        forms: list[str] | None = None,
+        since: str | None = None,
+    ) -> dict[str, Any]:
+        """SEC EDGAR filings filtered on acceptance datetime."""
+        return toolbox.filings(
+            identifier,
+            forms=forms,
+            since=since,
+            as_of=as_of,
+        )
+
     return server
 
 
@@ -300,6 +333,7 @@ def build_knowledge_server(toolbox: Toolbox | None = None) -> Any:
 
     server = FastMCP("knowledge")
     if toolbox is not None:
+        toolbox = cast(Any, gated_toolbox(toolbox))
 
         @server.tool
         def limits() -> dict[str, Any]:

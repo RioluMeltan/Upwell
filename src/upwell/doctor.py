@@ -16,6 +16,7 @@ from upwell.agent.keys import KeyStore
 from upwell.agent.llm import ModelSettings
 from upwell.assets.demo_data import DEMO_ROOT
 from upwell.config import Config
+from upwell.requirements import REQUIREMENTS, status_for_requirement
 from upwell.setup import EXTRAS, installed, is_first_run, state_path
 
 MIN_PYTHON = (3, 11)
@@ -80,21 +81,43 @@ def _check_writable(root: Path) -> dict[str, Any]:
     return _check("writable", ok, True, detail)
 
 
-def _check_extras() -> list[dict[str, Any]]:
+def _check_extras(
+    root: Path,
+    config: Config | None,
+    environ: Mapping[str, str] | None,
+) -> list[dict[str, Any]]:
+    registry_extras = {
+        req.extra: req for req in REQUIREMENTS if req.extra is not None and req.kind == "extra"
+    }
     checks: list[dict[str, Any]] = []
     for extra in EXTRAS:
         if extra.key not in OPTIONAL_EXTRA_KEYS:
             continue
-        try:
-            available = installed(extra)
-        except Exception as exc:  # a broken module finder should not crash doctor
-            available = False
-            detail = f"{extra.label}: could not check ({exc})"
-        else:
+        req = registry_extras.get(extra.key)
+        if req is not None:
+            item = status_for_requirement(
+                req,
+                root,
+                config=config,
+                environ=environ,
+                find_spec=find_spec,
+            )
+            available = item.ready
             if available:
                 detail = f"{extra.label} installed"
             else:
                 detail = f'{extra.label} not installed; pip install "upwell[{extra.key}]"'
+        else:
+            try:
+                available = installed(extra)
+            except Exception as exc:  # a broken module finder should not crash doctor
+                available = False
+                detail = f"{extra.label}: could not check ({exc})"
+            else:
+                if available:
+                    detail = f"{extra.label} installed"
+                else:
+                    detail = f'{extra.label} not installed; pip install "upwell[{extra.key}]"'
         checks.append(_check(f"extra.{extra.key}", available, False, detail))
     return checks
 
@@ -177,34 +200,40 @@ def _index_meta(path: Path) -> str:
     return ", ".join(parts) if parts else "index metadata present"
 
 
-def _check_corpus(root: Path, config: Config | None) -> dict[str, Any]:
-    rag_value = "rag"
-    if config is not None:
-        with contextlib.suppress(Exception):
-            rag_value = str(config.get("rag.root") or "rag")
-    rag_root = Path(rag_value)
-    if not rag_root.is_absolute():
-        rag_root = root / rag_root
-    chunks_path = rag_root / "corpus" / "chunks.jsonl"
-    meta_path = rag_root / "index" / "meta.json"
-    chunks_present = chunks_path.is_file()
-    meta_present = meta_path.is_file()
-    count = _count_chunks(chunks_path) if chunks_present else None
-    count_text = str(count) if count is not None else "unknown"
+def _check_corpus(
+    root: Path,
+    config: Config | None,
+    environ: Mapping[str, str] | None,
+) -> dict[str, Any]:
+    item = status_for_requirement(
+        "corpus",
+        root,
+        config=config,
+        environ=environ,
+        find_spec=find_spec,
+    )
+    return _check("corpus", item.ready, False, item.detail)
 
-    if chunks_present and meta_present:
-        detail = f"{count_text} chunks; {_index_meta(meta_path)}"
-        ok = True
-    elif chunks_present:
-        detail = (
-            f"{count_text} chunks; index metadata missing at {meta_path}; "
-            "run `upwell install corpus --essential`"
+
+def _check_access(
+    root: Path,
+    config: Config | None,
+    environ: Mapping[str, str] | None,
+) -> list[dict[str, Any]]:
+    checks: list[dict[str, Any]] = []
+    for req in REQUIREMENTS:
+        item = status_for_requirement(
+            req,
+            root,
+            config=config,
+            environ=environ,
+            find_spec=find_spec,
         )
-        ok = False
-    else:
-        detail = f"corpus missing at {chunks_path}; run `upwell install corpus --essential`"
-        ok = False
-    return _check("corpus", ok, False, detail)
+        detail = item.detail
+        if not item.ready and item.setup_hint:
+            detail = f"{detail}; {item.setup_hint}"
+        checks.append(_check(f"access.{req.id}", item.ready, False, detail))
+    return checks
 
 
 def _check_setup_state(environ: Mapping[str, str] | None) -> dict[str, Any]:
@@ -222,16 +251,17 @@ def _check_setup_state(environ: Mapping[str, str] | None) -> dict[str, Any]:
 
 def run_doctor(root: str | Path = ".", environ: Mapping[str, str] | None = None) -> dict[str, Any]:
     root_path = Path(root)
+    config_checks, config = _check_config(root_path, environ)
     checks: list[dict[str, Any]] = [
         _check_python(),
         _check_data_deps(),
         _check_demo_fixture(),
         _check_writable(root_path),
-        *_check_extras(),
+        *_check_extras(root_path, config, environ),
     ]
-    config_checks, config = _check_config(root_path, environ)
     checks.extend(config_checks)
-    checks.append(_check_corpus(root_path, config))
+    checks.append(_check_corpus(root_path, config, environ))
+    checks.extend(_check_access(root_path, config, environ))
     checks.append(_check_setup_state(environ))
 
     required = [check for check in checks if check["required"]]
