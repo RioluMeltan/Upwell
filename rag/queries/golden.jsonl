@@ -1,0 +1,10 @@
+{"q":"why use a purged k-fold instead of random cv for financial returns","expected_topic":"cross-validation","must_cite":true}
+{"q":"what is the deflated sharpe ratio and when is it needed","expected_topic":"multiple-testing","must_cite":true}
+{"q":"how does market impact scale with order size","expected_topic":"costs","must_cite":true}
+{"q":"newey west standard errors for autocorrelated returns","expected_topic":"statistics","must_cite":true}
+{"q":"difference between stationary and non-stationary time series","expected_topic":"time-series","must_cite":true}
+{"q":"how to annualise volatility for a 24/7 market","expected_topic":"time-series","must_cite":true}
+{"q":"what is a factor neutral portfolio and how is it built","expected_topic":"factor-models","must_cite":true}
+{"q":"how is perpetual futures funding paid","expected_topic":"funding","must_cite":true}
+{"q":"what does an 8-K filing disclose","expected_topic":"disclosure","must_cite":true}
+{"q":"bias and variance of a sample variance estimator","expected_topic":"probability","must_cite":true}
