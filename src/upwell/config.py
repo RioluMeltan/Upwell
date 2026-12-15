@@ -90,6 +90,27 @@ def _coerce(raw: str, default: Any) -> Any:
     return raw
 
 
+def saved_overrides(root: str | Path = ".") -> dict[str, Any]:
+    """Raw keys written in upwell.toml, regardless of whether env overrides them."""
+    path = Path(root) / "upwell.toml"
+    if not path.exists():
+        return {}
+    with path.open("rb") as handle:
+        return _flatten(tomllib.load(handle))
+
+
+def remove_saved_override(key: str, root: str | Path = ".") -> Config:
+    """Delete one saved override; other keys stay. Missing file is fine."""
+    raw = saved_overrides(root)
+    raw.pop(key, None)
+    path = Path(root) / "upwell.toml"
+    if raw:
+        path.write_text(dumps_toml(raw), encoding="utf-8")
+    elif path.exists():
+        path.unlink()
+    return Config.load(root)
+
+
 def _toml_scalar(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"

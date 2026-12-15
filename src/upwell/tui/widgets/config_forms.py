@@ -278,6 +278,63 @@ class AgentForm(Vertical):
         )
 
 
+class SavedView(Vertical):
+    """Every key saved in upwell.toml, removable one by one."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._keys: list[str] = []
+
+    def compose(self) -> ComposeResult:
+        yield Static("SAVED · overrides in upwell.toml", id="saved-title")
+        yield Static("", id="saved-message")
+        yield DataTable(id="saved-table")
+        with Horizontal(classes="action-row"):
+            yield Button("Remove selected", id="saved-remove", variant="primary")
+            yield Static("", id="saved-status")
+
+    def sync_from_config(self) -> None:
+        from upwell.config import saved_overrides
+
+        rows = saved_overrides(self.app.root)
+        self._keys = sorted(rows)
+        table = self.query_one("#saved-table", DataTable)
+        table.clear(columns=True)
+        table.add_columns("key", "value")
+        for key in self._keys:
+            table.add_row(key, str(rows[key]))
+        message = self.query_one("#saved-message", Static)
+        if not self._keys:
+            message.update(
+                "No saved overrides — everything is using defaults or environment values."
+            )
+        else:
+            message.update(
+                f"{len(self._keys)} saved key(s); select a row and press Remove selected."
+            )
+            table.move_cursor(row=0, column=0)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id != "saved-remove":
+            return
+        status = self.query_one("#saved-status", Static)
+        if not self._keys:
+            status.update("nothing to remove")
+            return
+        table = self.query_one("#saved-table", DataTable)
+        row = getattr(table, "cursor_row", 0)
+        if not isinstance(row, int) or row < 0 or row >= len(self._keys):
+            row = 0
+        key = self._keys[row]
+        from upwell.config import remove_saved_override
+
+        config = remove_saved_override(key, self.app.root)
+        self.app.on_config_changed(config)
+        self.query_one("#saved-status", Static).update(
+            f"Removed {key} -> now {config.explain(key)['source']}"
+        )
+
+
 class SourcesView(Vertical):
     """Read-only view of the data sources the toolbox knows about."""
 

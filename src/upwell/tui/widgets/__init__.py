@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .agent_tile import AgentTile, TileState
-from .config_forms import AgentForm, CostsForm, DataForm, KeysForm, SourcesView
+from .config_forms import AgentForm, CostsForm, DataForm, KeysForm, SavedView, SourcesView
 from .model_form import ModelForm
 from .plate import Plate
 from .status_strip import StatusStrip
@@ -16,6 +16,7 @@ __all__ = [
     "KeysForm",
     "ModelForm",
     "Plate",
+    "SavedView",
     "SourcesView",
     "StatusStrip",
     "TileState",

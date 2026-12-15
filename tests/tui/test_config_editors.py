@@ -114,7 +114,7 @@ def test_settings_menu_switches_panes_and_forms_apply_immediately(tmp_path) -> N
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.press("7")
             menu = app.query_one("#config-menu", OptionList)
-            assert menu.option_count == 6
+            assert menu.option_count == 7
             switcher = app.query_one("#config-pane")
             assert switcher.current == "models"
             menu.highlighted = 1
@@ -145,6 +145,49 @@ def test_settings_menu_switches_panes_and_forms_apply_immediately(tmp_path) -> N
     assert app.config.get("agent.max_workers") == 2
     assert app.config.get("ui.animations") is False
     assert app.config.get("data.feed") == "binance"
+
+
+def test_saved_pane_lists_and_removes_overrides(tmp_path) -> None:
+    app = UpwellApp(tmp_path)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.press("7")
+            menu = app.query_one("#config-menu", OptionList)
+            menu.highlighted = 5
+            await pilot.pause()
+            table = app.query_one("#saved-table", DataTable)
+            assert table.row_count == 0
+            assert "No saved overrides" in str(app.query_one("#saved-message", Static).content)
+
+            menu.highlighted = 4
+            await pilot.pause()
+            app.query_one("#agent-workers", Select).value = 2
+            app.query_one("#agent-animations", Select).value = "off"
+            app.query_one("#agent-save", Button).press()
+            await pilot.pause()
+
+            menu.highlighted = 5
+            await pilot.pause()
+            rows = [tuple(table.get_row_at(row)) for row in range(table.row_count)]
+            assert ("agent.max_workers", "2") in rows
+            assert ("ui.animations", "False") in rows
+
+            table.move_cursor(row=0, column=0)
+            app.query_one("#saved-remove", Button).press()
+            await pilot.pause()
+            assert table.row_count == 1
+            assert app.config.get("agent.max_workers") == 4
+            assert "Removed agent.max_workers" in str(
+                app.query_one("#saved-status", Static).content
+            )
+
+    asyncio.run(scenario())
+    text = (tmp_path / "upwell.toml").read_text(encoding="utf-8")
+    assert "max_workers" not in text
+    assert "animations = false" in text
+    assert app.config.get("agent.max_workers") == 4
+    assert app.config.get("ui.animations") is False
 
 
 def test_sources_pane_lists_toolbox_sources(tmp_path) -> None:
