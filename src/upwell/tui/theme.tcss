@@ -217,12 +217,14 @@ DataTable > .datatable--hover {
 
 #model-form Horizontal, #costs-form Horizontal, #keys-form Horizontal,
 #data-form Horizontal, #agent-form Horizontal {
-    height: 3;
+    height: auto;
+    min-height: 3;
 }
 
 #model-form Select, #keys-form Select, #costs-form Select,
 #data-form Select, #agent-form Select {
     width: 30;
+    height: auto;
 }
 
 #model-form Input, #costs-form Input, #keys-form Input {
