@@ -134,6 +134,41 @@ def _matches(chunk: dict[str, Any], filters: Mapping[str, Any] | None) -> bool:
     return True
 
 
+def _blocked_sources(citations: list[dict[str, Any]]) -> tuple[set[str], set[str]]:
+    """Ids and sources whose licence forbids indexing a body at retrieval time."""
+    blocked_ids: set[str] = set()
+    blocked_sources: set[str] = set()
+    for row in citations:
+        if row.get("text_indexed") is not False and row.get("text_indexed") is not None:
+            continue
+        if row.get("text_indexed") is None and row.get("indexed") is True:
+            continue
+        for key in ("id", "doc_id", "source"):
+            value = row.get(key)
+            if value:
+                token = str(value).lower()
+                blocked_ids.add(token)
+                blocked_sources.add(token)
+    return blocked_ids, blocked_sources
+
+
+def _licence_allowed(
+    chunk: dict[str, Any],
+    blocked_ids: set[str],
+    blocked_sources: set[str],
+) -> bool:
+    if chunk.get("text_indexed") is False:
+        return False
+    source = str(chunk.get("source") or "").lower()
+    if source in blocked_sources:
+        return False
+    for key in ("id", "doc_id", "source"):
+        value = chunk.get(key)
+        if value and str(value).lower() in blocked_ids:
+            return False
+    return True
+
+
 def retrieve(
     query: str,
     *,
@@ -143,7 +178,13 @@ def retrieve(
 ) -> dict[str, Any]:
     require("numpy", extra="data")
     root = Path(rag_root)
-    chunks = _load_chunks(root)
+    citations = _load_citations(root)
+    blocked_ids, blocked_sources = _blocked_sources(citations)
+    chunks = [
+        chunk
+        for chunk in _load_chunks(root)
+        if _licence_allowed(chunk, blocked_ids, blocked_sources)
+    ]
     if not chunks:
         raise ConfigError("the RAG corpus is empty")
     k = max(1, min(int(k), 10))
@@ -174,8 +215,8 @@ def retrieve(
 
     query_terms = set(TOKEN.findall(query.lower()))
     citable = []
-    for row in _load_citations(root):
-        if row.get("text_indexed"):
+    for row in citations:
+        if row.get("text_indexed") is not False:
             continue
         blob = f"{row.get('title', '')} {row.get('why', '')}".lower()
         if any(term in blob for term in query_terms):
