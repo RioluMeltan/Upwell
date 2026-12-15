@@ -219,15 +219,18 @@ DataTable > .datatable--hover {
 #config-pane {
     width: 1fr;
     height: 1fr;
+    background: $surface;
 }
 
 #config-pane > Vertical {
     height: 1fr;
+    background: $surface;
 }
 
 #model-form, #costs-form, #keys-form, #data-form, #agent-form, #sources-view {
     height: 1fr;
     padding: 1;
+    background: $surface;
 }
 
 #model-form Horizontal, #costs-form Horizontal, #keys-form Horizontal,
@@ -236,10 +239,28 @@ DataTable > .datatable--hover {
     min-height: 3;
 }
 
+.field-row {
+    height: auto;
+}
+
+.field-cell {
+    width: 1fr;
+    height: auto;
+    margin-right: 1;
+}
+
+.action-row {
+    height: 3;
+}
+
 #model-form Select, #keys-form Select, #costs-form Select,
 #data-form Select, #agent-form Select {
     width: 30;
     height: auto;
+}
+
+#costs-form Select, #keys-form Select, #data-form Select, #agent-form Select {
+    width: 1fr;
 }
 
 #model-form Input, #costs-form Input, #keys-form Input {
@@ -247,9 +268,8 @@ DataTable > .datatable--hover {
 }
 
 .field-label {
-    width: 16;
-    height: 3;
-    content-align: left middle;
+    width: 1fr;
+    height: 1;
     color: $muted;
 }
 
@@ -265,7 +285,10 @@ DataTable > .datatable--hover {
 }
 
 #model-status, #keys-status, #costs-status, #data-status, #agent-status {
-    height: 1;
+    width: 1fr;
+    height: 3;
+    content-align: left middle;
+    padding: 0 1;
     color: $muted;
 }
 

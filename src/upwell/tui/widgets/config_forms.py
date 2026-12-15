@@ -19,23 +19,27 @@ class CostsForm(Vertical):
 
     def compose(self) -> ComposeResult:
         config = self.app.config
-        yield Static("costs — commission, spread, slippage, impact", id="costs-title")
-        with Horizontal():
-            yield Static("commission_bps", classes="field-label")
-            yield Input(str(config.get("costs.commission_bps")), id="costs-commission-bps")
-            yield Static("spread_bps", classes="field-label")
-            yield Input(str(config.get("costs.spread_bps")), id="costs-spread-bps")
-        with Horizontal():
-            yield Static("slippage", classes="field-label")
-            yield Select(
-                [(name, name) for name in _SLIPPAGE],
-                value=str(config.get("costs.slippage")),
-                allow_blank=False,
-                id="costs-slippage",
-            )
-            yield Static("impact_coef", classes="field-label")
-            yield Input(str(config.get("costs.impact_coef")), id="costs-impact-coef")
-        with Horizontal():
+        yield Static("COSTS · commission, spread, slippage, impact", id="costs-title")
+        with Horizontal(classes="field-row"):
+            with Vertical(classes="field-cell"):
+                yield Static("COMMISSION · BPS", classes="field-label")
+                yield Input(str(config.get("costs.commission_bps")), id="costs-commission-bps")
+            with Vertical(classes="field-cell"):
+                yield Static("SPREAD · BPS", classes="field-label")
+                yield Input(str(config.get("costs.spread_bps")), id="costs-spread-bps")
+        with Horizontal(classes="field-row"):
+            with Vertical(classes="field-cell"):
+                yield Static("SLIPPAGE", classes="field-label")
+                yield Select(
+                    [(name, name) for name in _SLIPPAGE],
+                    value=str(config.get("costs.slippage")),
+                    allow_blank=False,
+                    id="costs-slippage",
+                )
+            with Vertical(classes="field-cell"):
+                yield Static("IMPACT COEF", classes="field-label")
+                yield Input(str(config.get("costs.impact_coef")), id="costs-impact-coef")
+        with Horizontal(classes="action-row"):
             yield Button("Save costs", id="costs-save", variant="primary")
             yield Static("", id="costs-status")
 
@@ -90,21 +94,26 @@ class KeysForm(Vertical):
         config = self.app.config
         configured = str(config.get("model.provider"))
         provider = configured if configured in PRESETS else "openai"
-        yield Static("keys — store provider keys in the OS keyring", id="keys-title")
-        with Horizontal():
-            yield Select(
-                preset_choices(),
-                value=provider,
-                allow_blank=False,
-                id="keys-provider",
-            )
-            yield Input(
-                password=True,
-                placeholder="API key (stored in the OS keyring)",
-                id="keys-key",
-            )
+        yield Static("KEYS · provider credentials in the OS keyring", id="keys-title")
+        with Horizontal(classes="field-row"):
+            with Vertical(classes="field-cell"):
+                yield Static("PROVIDER", classes="field-label")
+                yield Select(
+                    preset_choices(),
+                    value=provider,
+                    allow_blank=False,
+                    id="keys-provider",
+                )
+            with Vertical(classes="field-cell"):
+                yield Static("API KEY", classes="field-label")
+                yield Input(
+                    password=True,
+                    placeholder="stored in the OS keyring",
+                    id="keys-key",
+                )
+        with Horizontal(classes="action-row"):
             yield Button("Save key", id="keys-save", variant="primary")
-        yield Static(self._status_text(provider), id="keys-status")
+            yield Static(self._status_text(provider), id="keys-status")
 
     def sync_from_config(self) -> None:
         configured = str(self.app.config.get("model.provider"))
@@ -166,9 +175,9 @@ class DataForm(Vertical):
 
     def compose(self) -> ComposeResult:
         config = self.app.config
-        yield Static("data — active feed and retrieval corpus", id="data-title")
-        with Horizontal():
-            yield Static("feed", classes="field-label")
+        yield Static("DATA · active feed and retrieval corpus", id="data-title")
+        with Horizontal(classes="field-row"), Vertical(classes="field-cell"):
+            yield Static("FEED", classes="field-label")
             yield Select(
                 [
                     ("demo · offline fixture", "demo"),
@@ -179,8 +188,9 @@ class DataForm(Vertical):
                 allow_blank=False,
                 id="data-feed",
             )
+        with Horizontal(classes="action-row"):
             yield Button("Save data", id="data-save", variant="primary")
-        yield Static(self._corpus_line(), id="data-status")
+            yield Static(self._corpus_line(), id="data-status")
 
     def _corpus_line(self) -> str:
         from pathlib import Path
@@ -220,24 +230,27 @@ class AgentForm(Vertical):
         config = self.app.config
         workers = int(config.get("agent.max_workers"))
         animations = bool(config.get("ui.animations"))
-        yield Static("agent — worker slots and plate animation", id="agent-title")
-        with Horizontal():
-            yield Static("max_workers", classes="field-label")
-            yield Select(
-                [(str(value), value) for value in (1, 2, 3, 4)],
-                value=workers if workers in (1, 2, 3, 4) else 4,
-                allow_blank=False,
-                id="agent-workers",
-            )
-            yield Static("animations", classes="field-label")
-            yield Select(
-                [("on", "on"), ("off", "off")],
-                value="on" if animations else "off",
-                allow_blank=False,
-                id="agent-animations",
-            )
+        yield Static("AGENT · worker slots and plate animation", id="agent-title")
+        with Horizontal(classes="field-row"):
+            with Vertical(classes="field-cell"):
+                yield Static("MAX WORKERS", classes="field-label")
+                yield Select(
+                    [(str(value), value) for value in (1, 2, 3, 4)],
+                    value=workers if workers in (1, 2, 3, 4) else 4,
+                    allow_blank=False,
+                    id="agent-workers",
+                )
+            with Vertical(classes="field-cell"):
+                yield Static("PLATE ANIMATION", classes="field-label")
+                yield Select(
+                    [("on", "on"), ("off", "off")],
+                    value="on" if animations else "off",
+                    allow_blank=False,
+                    id="agent-animations",
+                )
+        with Horizontal(classes="action-row"):
             yield Button("Save agent", id="agent-save", variant="primary")
-        yield Static("", id="agent-status")
+            yield Static("", id="agent-status")
 
     def sync_from_config(self) -> None:
         config = self.app.config
@@ -269,7 +282,7 @@ class SourcesView(Vertical):
     """Read-only view of the data sources the toolbox knows about."""
 
     def compose(self) -> ComposeResult:
-        yield Static("sources — data venues and capabilities", id="sources-title")
+        yield Static("SOURCES · data venues and capabilities", id="sources-title")
         yield DataTable(id="sources-table")
 
     def sync_from_config(self) -> None:
