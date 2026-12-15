@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from textual.widgets import Button, DataTable, Input, Static
+from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from upwell.agent.keys import KeyStore
 from upwell.tui.app import UpwellApp
@@ -18,7 +18,7 @@ def test_costs_editor_writes_config_and_updates_app(tmp_path) -> None:
             await pilot.press("7")
             app.query_one("#costs-commission-bps", Input).value = "1.25"
             app.query_one("#costs-spread-bps", Input).value = "2.5"
-            app.query_one("#costs-slippage", Input).value = "linear"
+            app.query_one("#costs-slippage", Select).value = "linear"
             app.query_one("#costs-impact-coef", Input).value = "0.25"
             app.query_one("#costs-save", Button).press()
             await pilot.pause()
@@ -105,6 +105,46 @@ def test_keys_editor_reports_keyring_failure(tmp_path, monkeypatch) -> None:
             assert key_input.value == "sk-secret"
 
     asyncio.run(scenario())
+
+
+def test_settings_menu_switches_panes_and_forms_apply_immediately(tmp_path) -> None:
+    app = UpwellApp(tmp_path)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.press("7")
+            menu = app.query_one("#config-menu", OptionList)
+            assert menu.option_count == 6
+            switcher = app.query_one("#config-pane")
+            assert switcher.current == "models"
+            menu.highlighted = 1
+            await pilot.pause()
+            assert switcher.current == "costs"
+            menu.highlighted = 4
+            await pilot.pause()
+            assert switcher.current == "agent"
+
+            app.query_one("#agent-workers", Select).value = 2
+            app.query_one("#agent-animations", Select).value = "off"
+            app.query_one("#agent-save", Button).press()
+            await pilot.pause()
+            assert "workers: 2" in str(app.query_one("#config-summary", Static).content)
+
+            menu.highlighted = 3
+            await pilot.pause()
+            app.query_one("#data-feed", Select).value = "binance"
+            app.query_one("#data-save", Button).press()
+            await pilot.pause()
+            assert "feed: binance" in str(app.query_one("#config-summary", Static).content)
+
+    asyncio.run(scenario())
+    text = (tmp_path / "upwell.toml").read_text(encoding="utf-8")
+    assert "max_workers = 2" in text
+    assert "animations = false" in text
+    assert 'feed = "binance"' in text
+    assert app.config.get("agent.max_workers") == 2
+    assert app.config.get("ui.animations") is False
+    assert app.config.get("data.feed") == "binance"
 
 
 def test_sources_pane_lists_toolbox_sources(tmp_path) -> None:

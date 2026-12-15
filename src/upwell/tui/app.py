@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import tomllib
@@ -18,12 +19,12 @@ from textual.widgets import (
     DataTable,
     Footer,
     Input,
+    OptionList,
     RichLog,
     Sparkline,
     Static,
-    TabbedContent,
-    TabPane,
 )
+from textual.widgets.option_list import Option
 
 from upwell.agent.graph import Agent
 from upwell.agent.keys import KeyStore
@@ -45,8 +46,10 @@ from .screens import (
 )
 from .theme import ACCENT, DOWN, MUTED, UP, UPWELL_THEME
 from .widgets import (
+    AgentForm,
     AgentTile,
     CostsForm,
+    DataForm,
     KeysForm,
     ModelForm,
     Plate,
@@ -166,17 +169,44 @@ class ClaimsView(Vertical):
 
 class ConfigView(Vertical):
     def compose(self) -> ComposeResult:
-        yield Static("config — every value names its winning layer", id="view-title")
-        yield DataTable(id="config-table")
-        with TabbedContent(id="config-tabs"):
-            with TabPane("Models", id="tab-models"):
-                yield ModelForm(id="model-form")
-            with TabPane("Costs", id="tab-costs"):
-                yield CostsForm(id="costs-form")
-            with TabPane("Keys", id="tab-keys"):
-                yield KeysForm(id="keys-form")
-            with TabPane("Sources", id="tab-sources"):
-                yield SourcesView(id="sources-view")
+        yield Static("settings", id="view-title")
+        yield Static("", id="config-summary")
+        with Horizontal(id="config-body"):
+            yield OptionList(
+                Option("Models · provider, model id, endpoint", id="models"),
+                Option("Costs · commission, spread, slippage, impact", id="costs"),
+                Option("Keys · OS keyring credentials", id="keys"),
+                Option("Data · feed and corpus", id="data"),
+                Option("Agent · workers and animation", id="agent"),
+                Option("Sources · venues and capabilities", id="sources"),
+                id="config-menu",
+            )
+            with ContentSwitcher(initial="models", id="config-pane"):
+                with Vertical(id="models"):
+                    yield ModelForm(id="model-form")
+                with Vertical(id="costs"):
+                    yield CostsForm(id="costs-form")
+                with Vertical(id="keys"):
+                    yield KeysForm(id="keys-form")
+                with Vertical(id="data"):
+                    yield DataForm(id="data-form")
+                with Vertical(id="agent"):
+                    yield AgentForm(id="agent-form")
+                with Vertical(id="sources"):
+                    yield SourcesView(id="sources-view")
+
+    def on_mount(self) -> None:
+        self.query_one("#config-menu", OptionList).highlighted = 0
+
+    def _select(self, pane_id: str | None) -> None:
+        if pane_id:
+            self.query_one("#config-pane", ContentSwitcher).current = str(pane_id)
+
+    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        self._select(event.option.id)
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self._select(event.option.id)
 
 
 class UpwellApp(App[None]):
@@ -333,6 +363,15 @@ class UpwellApp(App[None]):
 
     def refresh_config(self) -> None:
         self._populate_config()
+
+    def on_config_changed(self, config: Any) -> None:
+        """A form saved: apply immediately to the app, plate and every pane."""
+        self.config = config
+        self._populate_config()
+        self._populate_plate()
+        self._populate_sources()
+        with contextlib.suppress(Exception):
+            self.query_one("#plate", Plate).set_animated(self._animations_enabled())
 
     def reload_config(self) -> None:
         self.config = Config.load(self.root)
@@ -620,12 +659,17 @@ class UpwellApp(App[None]):
         self._transcript().write(text)
 
     def _populate_config(self) -> None:
-        table = self.query_one("#config-table", DataTable)
-        table.clear(columns=True)
-        table.add_columns("key", "value", "source")
-        for key in self.config.as_dict():
-            explained = self.config.explain(key)
-            table.add_row(key, str(explained["value"]), explained["source"])
+        summary = self.query_one("#config-summary", Static)
+        summary.update(
+            f"model: {self.config.get('model.provider')} · {self.config.get('model.name')}"
+            f"   feed: {self.config.get('data.feed')}"
+            f"   workers: {self.config.get('agent.max_workers')}"
+        )
+        for form_type in (ModelForm, CostsForm, KeysForm, DataForm, AgentForm):
+            try:
+                self.query_one(form_type).sync_from_config()
+            except Exception:
+                continue
 
     def _populate_sources(self) -> None:
         try:

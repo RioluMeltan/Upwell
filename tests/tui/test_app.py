@@ -150,7 +150,9 @@ def test_live_agent_updates_a_tile(tmp_path) -> None:
             metrics = app.query_one("#bt-metrics", DataTable)
             assert metrics.row_count >= 6
             await pilot.press("7")
-            config = app.query_one("#config-table", DataTable)
-            assert config.row_count >= 5
+            from textual.widgets import OptionList
+
+            menu = app.query_one("#config-menu", OptionList)
+            assert menu.option_count >= 6
 
     asyncio.run(scenario())

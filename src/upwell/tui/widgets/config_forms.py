@@ -1,4 +1,4 @@
-"""Panes for the Config workspace besides the model form."""
+"""Settings panes for the Config workspace besides the model form."""
 
 from __future__ import annotations
 
@@ -11,9 +11,11 @@ from textual.widgets import Button, DataTable, Input, Select, Static
 from upwell.agent.keys import KeyStore
 from upwell.agent.providers import PRESETS, preset_choices
 
+_SLIPPAGE = ("none", "fixed_bps", "linear", "sqrt_impact")
+
 
 class CostsForm(Vertical):
-    """Edit the four main cost-model knobs and persist them to upwell.toml."""
+    """Constrained cost-model settings, persisted to upwell.toml."""
 
     def compose(self) -> ComposeResult:
         config = self.app.config
@@ -25,12 +27,32 @@ class CostsForm(Vertical):
             yield Input(str(config.get("costs.spread_bps")), id="costs-spread-bps")
         with Horizontal():
             yield Static("slippage", classes="field-label")
-            yield Input(str(config.get("costs.slippage")), id="costs-slippage")
+            yield Select(
+                [(name, name) for name in _SLIPPAGE],
+                value=str(config.get("costs.slippage")),
+                allow_blank=False,
+                id="costs-slippage",
+            )
             yield Static("impact_coef", classes="field-label")
             yield Input(str(config.get("costs.impact_coef")), id="costs-impact-coef")
         with Horizontal():
             yield Button("Save costs", id="costs-save", variant="primary")
             yield Static("", id="costs-status")
+
+    def sync_from_config(self) -> None:
+        config = self.app.config
+        values = {
+            "costs-commission-bps": str(config.get("costs.commission_bps")),
+            "costs-spread-bps": str(config.get("costs.spread_bps")),
+            "costs-impact-coef": str(config.get("costs.impact_coef")),
+        }
+        for widget_id, value in values.items():
+            widget = self.query_one(f"#{widget_id}", Input)
+            if widget.value != value:
+                widget.value = value
+        select = self.query_one("#costs-slippage", Select)
+        if select.value != config.get("costs.slippage"):
+            select.value = str(config.get("costs.slippage"))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id != "costs-save":
@@ -43,18 +65,22 @@ class CostsForm(Vertical):
         except ValueError as exc:
             status.update(f"invalid number: {exc}")
             return
-        slippage = self.query_one("#costs-slippage", Input).value.strip()
-        config = self.app.config
+        if min(commission, spread, impact) < 0:
+            status.update("invalid number: costs cannot be negative")
+            return
+        slippage = str(self.query_one("#costs-slippage", Select).value)
+        if slippage not in _SLIPPAGE:
+            status.update("invalid slippage model")
+            return
         config = (
-            config.with_value("costs.commission_bps", commission)
+            self.app.config.with_value("costs.commission_bps", commission)
             .with_value("costs.spread_bps", spread)
             .with_value("costs.slippage", slippage)
             .with_value("costs.impact_coef", impact)
         )
         path = config.save(self.app.root)
-        self.app.config = config
-        self.app.refresh_config()
-        status.update(f"Saved {path.name}")
+        self.app.on_config_changed(config)
+        status.update(f"Saved {path.name} · active now")
 
 
 class KeysForm(Vertical):
@@ -79,6 +105,14 @@ class KeysForm(Vertical):
             )
             yield Button("Save key", id="keys-save", variant="primary")
         yield Static(self._status_text(provider), id="keys-status")
+
+    def sync_from_config(self) -> None:
+        configured = str(self.app.config.get("model.provider"))
+        provider = configured if configured in PRESETS else "openai"
+        select = self.query_one("#keys-provider", Select)
+        if select.value != provider:
+            select.value = provider
+        self._refresh_status(provider)
 
     def _env_for(self, provider: str) -> str | None:
         if provider == str(self.app.config.get("model.provider")):
@@ -127,12 +161,119 @@ class KeysForm(Vertical):
         status.update(f"{provider}: key stored · {source}")
 
 
+class DataForm(Vertical):
+    """Constrained data settings: active feed."""
+
+    def compose(self) -> ComposeResult:
+        config = self.app.config
+        yield Static("data — active feed and retrieval corpus", id="data-title")
+        with Horizontal():
+            yield Static("feed", classes="field-label")
+            yield Select(
+                [
+                    ("demo · offline fixture", "demo"),
+                    ("binance · live crypto", "binance"),
+                    ("auto", "auto"),
+                ],
+                value=str(config.get("data.feed")),
+                allow_blank=False,
+                id="data-feed",
+            )
+            yield Button("Save data", id="data-save", variant="primary")
+        yield Static(self._corpus_line(), id="data-status")
+
+    def _corpus_line(self) -> str:
+        from pathlib import Path
+
+        rag_root = Path(str(self.app.config.get("rag.root")))
+        if not rag_root.is_absolute():
+            rag_root = Path(self.app.root) / rag_root
+        chunks = rag_root / "corpus" / "chunks.jsonl"
+        if not chunks.exists():
+            return "corpus: not installed · run `upwell install corpus --essential`"
+        count = sum(1 for line in chunks.read_text(encoding="utf-8").splitlines() if line.strip())
+        return f"corpus: {count:,} chunks at {rag_root}"
+
+    def sync_from_config(self) -> None:
+        select = self.query_one("#data-feed", Select)
+        feed = str(self.app.config.get("data.feed"))
+        if select.value != feed:
+            select.value = feed
+        self.query_one("#data-status", Static).update(self._corpus_line())
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id != "data-save":
+            return
+        feed = str(self.query_one("#data-feed", Select).value)
+        config = self.app.config.with_value("data.feed", feed)
+        path = config.save(self.app.root)
+        self.app.on_config_changed(config)
+        self.query_one("#data-status", Static).update(
+            f"Saved {path.name} · feed {feed} · {self._corpus_line()}"
+        )
+
+
+class AgentForm(Vertical):
+    """Constrained agent and appearance settings."""
+
+    def compose(self) -> ComposeResult:
+        config = self.app.config
+        workers = int(config.get("agent.max_workers"))
+        animations = bool(config.get("ui.animations"))
+        yield Static("agent — worker slots and plate animation", id="agent-title")
+        with Horizontal():
+            yield Static("max_workers", classes="field-label")
+            yield Select(
+                [(str(value), value) for value in (1, 2, 3, 4)],
+                value=workers if workers in (1, 2, 3, 4) else 4,
+                allow_blank=False,
+                id="agent-workers",
+            )
+            yield Static("animations", classes="field-label")
+            yield Select(
+                [("on", "on"), ("off", "off")],
+                value="on" if animations else "off",
+                allow_blank=False,
+                id="agent-animations",
+            )
+            yield Button("Save agent", id="agent-save", variant="primary")
+        yield Static("", id="agent-status")
+
+    def sync_from_config(self) -> None:
+        config = self.app.config
+        workers = int(config.get("agent.max_workers"))
+        select = self.query_one("#agent-workers", Select)
+        if select.value != workers:
+            select.value = workers
+        state = "on" if bool(config.get("ui.animations")) else "off"
+        animations = self.query_one("#agent-animations", Select)
+        if animations.value != state:
+            animations.value = state
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id != "agent-save":
+            return
+        workers = int(self.query_one("#agent-workers", Select).value)
+        animations = str(self.query_one("#agent-animations", Select).value) == "on"
+        config = self.app.config.with_value("agent.max_workers", workers).with_value(
+            "ui.animations", animations
+        )
+        path = config.save(self.app.root)
+        self.app.on_config_changed(config)
+        self.query_one("#agent-status", Static).update(
+            f"Saved {path.name} · workers {workers} · animations {'on' if animations else 'off'}"
+        )
+
+
 class SourcesView(Vertical):
     """Read-only view of the data sources the toolbox knows about."""
 
     def compose(self) -> ComposeResult:
         yield Static("sources — data venues and capabilities", id="sources-title")
         yield DataTable(id="sources-table")
+
+    def sync_from_config(self) -> None:
+        return None
 
     def set_sources(self, sources: list[dict[str, Any]]) -> None:
         table = self.query_one("#sources-table", DataTable)

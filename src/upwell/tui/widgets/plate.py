@@ -166,7 +166,16 @@ class Plate(Static):
         self._started = time.monotonic()
         self._stats: dict[str, str] = {}
         self._animated = animated
+        self._timer = None
         super().__init__(Text(""), **kwargs)
+
+    def set_animated(self, enabled: bool) -> None:
+        self._animated = bool(enabled)
+        if self._animated and self._timer is None:
+            self._timer = self.set_interval(_FRAME_SECONDS, self._tick)
+        elif not self._animated and self._timer is not None:
+            self._timer.stop()
+            self._timer = None
 
     def set_stats(self, stats: dict[str, str]) -> None:
         self._stats = dict(stats)
@@ -175,7 +184,7 @@ class Plate(Static):
     def on_mount(self) -> None:
         self._tick()
         if self._animated:
-            self.set_interval(_FRAME_SECONDS, self._tick)
+            self._timer = self.set_interval(_FRAME_SECONDS, self._tick)
 
     def on_resize(self, _event) -> None:
         self._tick()

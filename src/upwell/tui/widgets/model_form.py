@@ -19,6 +19,7 @@ class ModelForm(Vertical):
         base_url = str(config.get("model.base_url") or preset.base_url or "")
         env = str(config.get("model.api_key_env") or preset.api_key_env or "")
         yield Static("models — pick a provider or add a custom endpoint", id="model-title")
+        yield Static("", id="model-current")
         with Horizontal():
             yield Select(
                 preset_choices(),
@@ -39,15 +40,49 @@ class ModelForm(Vertical):
             yield Button("Save model", id="model-save", variant="primary")
         yield Static("", id="model-status")
 
+    def _current_text(self) -> str:
+        config = self.app.config
+        return (
+            f"active model: {config.get('model.provider')} · {config.get('model.name')}"
+            f" · {config.get('model.base_url') or 'preset endpoint'}"
+        )
+
+    def _fill(self, provider: str) -> None:
+        config = self.app.config
+        if provider == str(config.get("model.provider")):
+            preset = PRESETS.get(provider, PRESETS["openai"])
+            model = str(config.get("model.name") or preset.default_model)
+            base_url = str(config.get("model.base_url") or preset.base_url or "")
+            env = str(config.get("model.api_key_env") or preset.api_key_env or "")
+        else:
+            preset = PRESETS.get(provider)
+            if preset is None:
+                return
+            model = preset.default_model
+            base_url = preset.base_url or ""
+            env = preset.api_key_env or ""
+        for widget_id, value in (
+            ("model-name", model),
+            ("model-base-url", base_url),
+            ("model-key-env", env),
+        ):
+            field = self.query_one(f"#{widget_id}", Input)
+            if field.value != value:
+                field.value = value
+
+    def sync_from_config(self) -> None:
+        config = self.app.config
+        provider = str(config.get("model.provider"))
+        select = self.query_one("#model-provider", Select)
+        if select.value != provider and provider in PRESETS:
+            select.value = provider
+        self._fill(provider)
+        self.query_one("#model-current", Static).update(self._current_text())
+
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id != "model-provider" or event.value is None:
             return
-        preset = PRESETS.get(str(event.value))
-        if preset is None:
-            return
-        self.query_one("#model-name", Input).value = preset.default_model
-        self.query_one("#model-base-url", Input).value = preset.base_url or ""
-        self.query_one("#model-key-env", Input).value = preset.api_key_env or ""
+        self._fill(str(event.value))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id != "model-save":
@@ -66,7 +101,7 @@ class ModelForm(Vertical):
             .with_value("model.api_key_env", env)
         )
         path = config.save(self.app.root)
-        self.app.config = config
+        self.app.on_config_changed(config)
         if secret:
             try:
                 KeyStore().set(provider, secret)
@@ -74,6 +109,6 @@ class ModelForm(Vertical):
                 status.update(f"Saved {path.name}; key not stored: {exc}")
                 return
             self.query_one("#model-key", Input).value = ""
-            status.update(f"Saved {path.name}; key stored in the OS keyring")
+            status.update(f"Saved {path.name} · {provider}/{model} active · key stored")
         else:
-            status.update(f"Saved {path.name}")
+            status.update(f"Saved {path.name} · {provider}/{model} active")

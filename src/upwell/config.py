@@ -40,6 +40,7 @@ DEFAULTS: dict[str, Any] = {
     "costs.min_ticket": 0.0,
     "ui.plate.graphic": True,
     "ui.theme": "amber",
+    "ui.animations": True,
 }
 
 ENV_KEYS: dict[str, str] = {
@@ -54,6 +55,7 @@ ENV_KEYS: dict[str, str] = {
     "UPWELL_FEED": "data.feed",
     "UPWELL_RAG_ROOT": "rag.root",
     "UPWELL_THEME": "ui.theme",
+    "UPWELL_ANIMATIONS": "ui.animations",
     "UPWELL_PLATE_GRAPHIC": "ui.plate.graphic",
     "UPWELL_SPREAD_BPS": "costs.spread_bps",
     "UPWELL_COMMISSION_BPS": "costs.commission_bps",
