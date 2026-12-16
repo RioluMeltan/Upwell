@@ -188,7 +188,7 @@ def _GLYPH(elapsed: float, width: int = _GLYPH_WIDTH, height: int = _GLYPH_HEIGH
         animated_logo.ELEV_BASE,
         animated_logo.DIST_BASE,
         animated_logo.TARGET,
-        height * 2.4,
+        min(height * 3.8, width * 3.5),
         True,
     )
 
