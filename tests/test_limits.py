@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -111,10 +112,26 @@ def test_bench_measures_and_persists_the_floor(tmp_path: Path) -> None:
     assert measured["backtest_ms"] >= 0
     assert measured["rows"] > 0
     assert len(measured["equity_sha256"]) == 64
+    assert measured["hot_path"] in {"rolling_mean_std", "vector_backtest"}
+    assert measured["numpy_ms"] > 0
+    assert measured["python_ms"] > measured["numpy_ms"]
+    assert measured["n"] >= 100_000
+    assert len(measured["checksum"]) == 64
+    assert measured["machine"]["python"]
+    assert measured["kernel_bench_artifact"].startswith("art_")
+    if measured["rust_ms"] is not None:
+        assert measured["rust_ms"] > 0
+        assert measured["speedup"] is not None and measured["speedup"] > 0
     assert (tmp_path / "runs" / "bench.json").exists()
+    index_path = tmp_path / "runs" / measured["run_id"] / "artifacts" / "index.jsonl"
+    record = json.loads(index_path.read_text(encoding="utf-8").splitlines()[-1])
+    artifact = json.loads((tmp_path / record["path"]).read_text(encoding="utf-8"))
+    assert artifact["numpy_ms"] == measured["numpy_ms"]
+    assert artifact["rust_ms"] == measured["rust_ms"]
     report = limits_report(tmp_path)
     assert report["measured"] is True
     assert report["bench"]["run_id"] == measured["run_id"]
+    assert report["kernel"]["numpy_ms"] == measured["numpy_ms"]
     assert report["latency"]["measured_at"] == measured["measured_at"]
     assert report["latency_floor_ms"]["backtest"] == measured["backtest_ms"]
     assert report["run"] is None

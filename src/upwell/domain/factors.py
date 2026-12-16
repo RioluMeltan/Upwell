@@ -23,6 +23,7 @@ from typing import Any
 from upwell._optional import require
 from upwell.domain.core.errors import ConfigError
 from upwell.domain.core.hashing import hash_value
+from upwell.domain.quant.kernels import rolling_mean_std as _rolling_kernel
 
 NameNode = tuple[Any, ...]
 
@@ -438,19 +439,32 @@ def _shift(x: Any, n: int, numpy: Any) -> Any:
     return out
 
 
+def _rolling_mean_std_2d(x: Any, n: int, numpy: Any) -> tuple[Any, Any]:
+    means = numpy.full(x.shape, numpy.nan, dtype=float)
+    stds = numpy.full(x.shape, numpy.nan, dtype=float)
+    t_count = int(x.shape[0])
+    if n > t_count:
+        return means, stds
+    for column in range(int(x.shape[1])):
+        series = numpy.ascontiguousarray(x[:, column], dtype=numpy.float64)
+        column_mean, column_std = _rolling_kernel(series, n)
+        means[:, column] = column_mean
+        stds[:, column] = column_std
+    return means, stds
+
+
 def _rolling(x: Any, n: int, kind: str, numpy: Any) -> Any:
     out = numpy.full(x.shape, numpy.nan, dtype=float)
     t_count = int(x.shape[0])
     if n > t_count:
         return out
+    if kind in {"mean", "std"}:
+        means, stds = _rolling_mean_std_2d(x, n, numpy)
+        return means if kind == "mean" else stds
     for t in range(n - 1, t_count):
         window = x[t - n + 1 : t + 1]
         valid = numpy.all(numpy.isfinite(window), axis=0)
-        if kind == "mean":
-            values = numpy.mean(window, axis=0)
-        elif kind == "std":
-            values = numpy.std(window, axis=0)
-        elif kind == "sum":
+        if kind == "sum":
             values = numpy.sum(window, axis=0)
         elif kind == "min":
             values = numpy.min(window, axis=0)
@@ -515,8 +529,7 @@ def _eval_ir(node: NameNode, env: Mapping[str, Any], numpy: Any) -> Any:
                 "ts_rank": "rank",
             }
             if fname == "ts_zscore":
-                mean = _rolling(x, lag, "mean", numpy)
-                std = _rolling(x, lag, "std", numpy)
+                mean, std = _rolling_mean_std_2d(x, lag, numpy)
                 with numpy.errstate(all="ignore"):
                     return numpy.where(std > 0.0, (x - mean) / std, numpy.nan)
             return _rolling(x, lag, kinds[fname], numpy)

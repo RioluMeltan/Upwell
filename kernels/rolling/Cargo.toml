@@ -1,0 +1,14 @@
+[package]
+name = "upwell-kernels"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Compiled rolling mean/std kernels for Upwell."
+
+[lib]
+name = "upwell_kernels"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.20.3", features = ["abi3-py311", "extension-module"] }
+numpy = "0.20.0"

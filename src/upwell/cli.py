@@ -85,7 +85,15 @@ def build_parser() -> argparse.ArgumentParser:
     source_actions = sources.add_subparsers(dest="sources_action", required=True)
     source_actions.add_parser("list", help="show live/offline sources and their capabilities")
 
-    subparsers.add_parser("bench", help="measure the tool and backtest latency floor")
+    bench_cmd = subparsers.add_parser(
+        "bench", help="measure the tool, backtest and rolling-kernel latency floor"
+    )
+    bench_cmd.add_argument(
+        "--kernel",
+        action="store_true",
+        default=True,
+        help="time the rolling kernel paths (included by default)",
+    )
 
     subparsers.add_parser("setup", help="run the first-run setup wizard")
 

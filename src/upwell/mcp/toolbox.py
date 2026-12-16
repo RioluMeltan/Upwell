@@ -126,6 +126,10 @@ class Toolbox(Phase4Mixin):
         return run
 
     def finish(self, status: RunStatus = "ok", **changes: Any) -> Run:
+        from upwell.domain.quant.kernels import build_hash, which
+
+        changes.setdefault("kernel", which())
+        changes.setdefault("kernel_build_hash", build_hash())
         run = self.ledger.finish(
             self.run,
             status=status,

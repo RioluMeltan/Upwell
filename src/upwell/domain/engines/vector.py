@@ -18,6 +18,7 @@ from upwell.domain.core.hashing import hash_value
 from upwell.domain.core.result import Result
 from upwell.domain.core.tables import write_table_artifact
 from upwell.domain.quant.costs import CostModel
+from upwell.domain.quant.kernels import build_hash, which
 from upwell.domain.quant.metrics import summarise
 
 _STRATEGIES = {
@@ -296,6 +297,10 @@ def vector_backtest(
     metrics["n_trades"] = len(trades)
     metrics["avg_hold_days"] = 0.0
 
+    kernel_lib = {"kernel": which()}
+    kernel_hash = build_hash()
+    if kernel_hash:
+        kernel_lib["kernel_build_hash"] = kernel_hash
     provenance = Provenance(
         tool="backtest",
         args={
@@ -307,6 +312,7 @@ def vector_backtest(
         },
         data_hash=data_hash,
         code_hash=_STRATEGY_HASH,
+        lib=kernel_lib,
     )
     equity_artifact = write_table_artifact(store, equity_rows, name="equity", provenance=provenance)
     trades_artifact = write_table_artifact(store, trades, name="trades", provenance=provenance)
@@ -326,6 +332,8 @@ def vector_backtest(
             "seed": seed,
             "annualisation": annualisation,
             "costs": model.summary(),
+            "kernel": which(),
+            "kernel_build_hash": kernel_hash,
         },
         equity=equity_artifact.id,
         trades=trades_artifact.id,

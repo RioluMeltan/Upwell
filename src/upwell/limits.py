@@ -16,7 +16,10 @@ import time
 from pathlib import Path
 from typing import Any
 
+from upwell._optional import require
+from upwell.domain.core.artifact import Provenance
 from upwell.domain.core.clock import SystemClock
+from upwell.domain.core.hashing import sha256_bytes
 
 REFUSALS = [
     "sub-second and HFT strategies (bar resolution is the floor)",
@@ -140,7 +143,91 @@ def _compute_report() -> dict[str, Any]:
     }
 
 
-def bench(root: str | Path = ".") -> dict[str, Any]:
+def _kernel_benchmark(*, n: int = 500_000, window: int = 20) -> dict[str, Any]:
+    from upwell.domain.quant.kernels import (
+        available_paths,
+        build_hash,
+        numpy_impl,
+        ref,
+        rolling_mean_std,
+        which,
+    )
+
+    numpy = require("numpy", extra="data")
+    index = numpy.arange(n, dtype=numpy.float64)
+    values = numpy.ascontiguousarray(
+        100.0 + 10.0 * numpy.sin(index * 0.001) + 0.01 * numpy.cos(index * 0.017)
+    )
+    input_checksum = sha256_bytes(values.tobytes())
+
+    started = time.perf_counter()
+    ref_mean, ref_std = ref.rolling_mean_std(values, window)
+    python_ms = (time.perf_counter() - started) * 1000.0
+
+    started = time.perf_counter()
+    np_mean, np_std = numpy_impl.rolling_mean_std(values, window)
+    numpy_ms = (time.perf_counter() - started) * 1000.0
+
+    rust_ms: float | None = None
+    rust_ok: bool | None = None
+    has_rust = any(path.startswith("rust-") for path in available_paths())
+    if has_rust:
+        started = time.perf_counter()
+        rust_mean, rust_std = rolling_mean_std(values, window, path="rust")
+        rust_ms = (time.perf_counter() - started) * 1000.0
+        rust_ok = bool(
+            numpy.allclose(rust_mean, np_mean, rtol=1e-12, atol=0.0, equal_nan=True)
+            and numpy.allclose(rust_std, np_std, rtol=1e-12, atol=0.0, equal_nan=True)
+        )
+    parity_ok = bool(
+        numpy.allclose(
+            numpy.asarray(ref_mean, dtype=numpy.float64),
+            np_mean,
+            rtol=1e-12,
+            atol=0.0,
+            equal_nan=True,
+        )
+        and numpy.allclose(
+            numpy.asarray(ref_std, dtype=numpy.float64),
+            np_std,
+            rtol=1e-12,
+            atol=0.0,
+            equal_nan=True,
+        )
+    )
+    checksum = sha256_bytes(
+        numpy.asarray(np_mean, dtype=numpy.float64).tobytes()
+        + numpy.asarray(np_std, dtype=numpy.float64).tobytes()
+    )
+    machine = _compute_report()
+    speedup = round(numpy_ms / rust_ms, 4) if rust_ms is not None and rust_ms > 0.0 else None
+    payload: dict[str, Any] = {
+        "hot_path": "rolling_mean_std",
+        "n": n,
+        "window": window,
+        "python_ms": round(python_ms, 4),
+        "numpy_ms": round(numpy_ms, 4),
+        "rust_ms": round(rust_ms, 4) if rust_ms is not None else None,
+        "speedup": speedup,
+        "checksum": checksum,
+        "input_checksum": input_checksum,
+        "parity": parity_ok,
+        "rust_parity": rust_ok,
+        "machine": machine,
+        "kernel_path": which(),
+        "available_paths": list(available_paths()),
+        "build_hash": build_hash(),
+    }
+    return payload
+
+
+def bench(
+    root: str | Path = ".",
+    *,
+    kernel: bool = True,
+    kernel_n: int = 500_000,
+    kernel_window: int = 20,
+) -> dict[str, Any]:
     from upwell.mcp.toolbox import Toolbox
 
     box = Toolbox(root)
@@ -159,17 +246,58 @@ def bench(root: str | Path = ".") -> dict[str, Any]:
     for index in range(10_000):
         total += index * index
     python_op_us = (time.perf_counter() - started) * 1_000_000.0
+    machine = _compute_report()
+    kernel_report = (
+        _kernel_benchmark(n=kernel_n, window=kernel_window)
+        if kernel
+        else {
+            "hot_path": "vector_backtest",
+            "n": kernel_n,
+            "python_ms": None,
+            "numpy_ms": None,
+            "rust_ms": None,
+            "speedup": None,
+            "checksum": None,
+            "machine": machine,
+        }
+    )
+    if kernel_report.get("python_ms") is not None:
+        hot_path = (
+            "rolling_mean_std"
+            if float(kernel_report["python_ms"]) >= backtest_ms
+            else "vector_backtest"
+        )
+    else:
+        hot_path = "vector_backtest"
+    kernel_report["hot_path"] = hot_path
+    provenance = Provenance(
+        tool="bench",
+        args={"tool": "bench", "hot_path": hot_path, "kernel": kernel_report.get("kernel_path")},
+    )
+    artifact = box.store.write_json(
+        kernel_report,
+        kind="report",
+        name="kernel_bench",
+        provenance=provenance,
+    )
+    box._record(artifact)
     box.finish("ok")
     report = {
         "run_id": run.run_id,
         "bars_ms": round(bars_ms, 2),
         "backtest_ms": round(backtest_ms, 2),
+        "vector_ms": round(backtest_ms, 4),
         "tool_call_ms": round(tool_call_ms, 3),
         "python_op_us": round(python_op_us, 1),
         "rows": bars["rows"],
         "equity_sha256": box.artifact(result["equity"], as_="meta")["sha256"],
         "op_checksum": total,
         "measured_at": SystemClock().iso(),
+        "machine": machine,
+        "hot_path": hot_path,
+        "kernel_bench_artifact": artifact.id,
+        "kernel_bench_sha256": artifact.sha256,
+        **kernel_report,
     }
     path = Path(root) / "runs" / "bench.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -332,6 +460,14 @@ def limits_report(root: str | Path = ".") -> dict[str, Any]:
     return {
         "measured": measured is not None,
         "bench": measured,
+        "kernel": {
+            "hot_path": measured.get("hot_path") if measured else None,
+            "python_ms": measured.get("python_ms") if measured else None,
+            "numpy_ms": measured.get("numpy_ms") if measured else None,
+            "rust_ms": measured.get("rust_ms") if measured else None,
+            "speedup": measured.get("speedup") if measured else None,
+            "artifact": measured.get("kernel_bench_artifact") if measured else None,
+        },
         "resolution": {
             "min_freq": "1d",
             "annualisation": {"equity": 252, "crypto": 365},

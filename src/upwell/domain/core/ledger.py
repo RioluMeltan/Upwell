@@ -33,6 +33,8 @@ class Run:
     spend_usd: float = 0.0
     git: dict[str, Any] | None = None
     repro: dict[str, Any] | None = None
+    kernel: str | None = None
+    kernel_build_hash: str | None = None
     steps: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -51,6 +53,8 @@ class Run:
             "spend_usd": self.spend_usd,
             "git": self.git,
             "repro": self.repro,
+            "kernel": self.kernel,
+            "kernel_build_hash": self.kernel_build_hash,
             "steps": list(self.steps),
         }
 
@@ -71,6 +75,8 @@ class Run:
             spend_usd=float(data.get("spend_usd", 0.0)),
             git=data.get("git"),
             repro=data.get("repro"),
+            kernel=data.get("kernel"),
+            kernel_build_hash=data.get("kernel_build_hash"),
             steps=list(data.get("steps") or []),
         )
 
