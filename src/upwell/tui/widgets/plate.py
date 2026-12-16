@@ -14,7 +14,68 @@ from . import animated_logo
 _GLYPH_WIDTH = 100
 _GLYPH_HEIGHT = 60
 _FRAME_SECONDS = 0.25
-_WORDMARK = "U P W E L L"
+
+# Bitmap wordmark: 5-row block glyphs with a one-cell outline echo down-right.
+_BIT_FONT: dict[str, tuple[str, ...]] = {
+    "U": ("#  #", "#  #", "#  #", "#  #", "####"),
+    "P": ("####", "#  #", "#  #", "####", "#   "),
+    "W": ("#   #", "#   #", "## ##", "# # #", "#   #"),
+    "E": ("####", "#   ", "### ", "#   ", "####"),
+    "L": ("#  ", "#  ", "#  ", "#  ", "###"),
+}
+_BIT_WORD = "UPWELL"
+_BIT_GAP = 1
+_WORDMARK_HEIGHT = 6
+
+
+def _bitmap_rows() -> list[str]:
+    """Build the UPWELL bitmap with its one-cell down-right echo."""
+    glyph_rows: list[list[bool]] = [[] for _ in range(5)]
+    for index, letter in enumerate(_BIT_WORD):
+        glyph = _BIT_FONT[letter]
+        if index:
+            for row in glyph_rows:
+                row.extend([False] * _BIT_GAP)
+        for y, line in enumerate(glyph):
+            glyph_rows[y].extend(char == "#" for char in line)
+    width = len(glyph_rows[0])
+    grid: list[list[str]] = []
+    for y in range(_WORDMARK_HEIGHT):
+        row: list[str] = []
+        for x in range(width + 1):
+            main = y < 5 and x < width and glyph_rows[y][x]
+            echo = y > 0 and x > 0 and glyph_rows[y - 1][x - 1]
+            if main:
+                row.append("#")
+            elif echo:
+                row.append(".")
+            else:
+                row.append(" ")
+        grid.append(row)
+    return ["".join(row) for row in grid]
+
+
+_BITMAP_WORDMARK = tuple(_bitmap_rows())
+
+
+def _bitmap_wordmark(width: int) -> Text:
+    """Render the bitmap wordmark centred in the plate width."""
+    text = Text(no_wrap=True, overflow="crop")
+    for row_index, row in enumerate(_BITMAP_WORDMARK):
+        if row_index:
+            text.append("\n")
+        left = max(0, (width - len(row)) // 2)
+        right = max(0, width - left - len(row))
+        text.append(" " * left)
+        for char in row:
+            if char == "#":
+                text.append("█", style=f"bold {TEXT}")
+            elif char == ".":
+                text.append("░", style=MUTED)
+            else:
+                text.append(" ")
+        text.append(" " * right)
+    return text
 
 
 def _pad(rows: list[str], width: int, height: int) -> str:
@@ -198,7 +259,7 @@ class Plate(Static):
             return 24, 14
         if self.has_class("compact"):
             return size.width, max(8, min(size.height, 28))
-        reserved = 4 + (1 + len(self._stats) if self._stats else 0)
+        reserved = 4 + (1 + len(self._stats) if self._stats else 0) + (_WORDMARK_HEIGHT - 1)
         return size.width, max(8, min(size.height - reserved, 28))
 
     def _content(self) -> Text:
@@ -208,7 +269,7 @@ class Plate(Static):
         if self.has_class("compact"):
             return text
         text.append("\n")
-        text.append(_WORDMARK.center(width), style=f"bold {ACCENT}")
+        text.append_text(_bitmap_wordmark(width))
         text.append("\n")
         text.append("quant".center(width), style=MUTED)
         text.append("\n")

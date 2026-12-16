@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from upwell.tui.widgets.plate import _GLYPH, Plate, _centre, _hitbox, _render_frame
+from upwell.tui.widgets.plate import (
+    _BITMAP_WORDMARK,
+    _GLYPH,
+    Plate,
+    _bitmap_wordmark,
+    _centre,
+    _hitbox,
+    _render_frame,
+)
 
 
 def test_glyph_frame_has_the_requested_shape() -> None:
@@ -57,3 +65,15 @@ def test_plate_renders_a_sectioned_stats_block() -> None:
 
 def test_glyph_animates_over_time() -> None:
     assert _GLYPH(0.0) != _GLYPH(0.75)
+
+
+def test_wordmark_is_a_bitmap_font_with_an_offset_outline() -> None:
+    assert len(_BITMAP_WORDMARK) == 6
+    assert all(len(row) == 29 for row in _BITMAP_WORDMARK)
+    assert "#" in _BITMAP_WORDMARK[0]
+    assert "." in _BITMAP_WORDMARK[-1]
+    rendered = _bitmap_wordmark(29).plain.splitlines()
+    assert len(rendered) == 6
+    assert "█" in rendered[0]
+    assert "░" in rendered[-1]
+    assert all(len(row) == 29 for row in rendered)
