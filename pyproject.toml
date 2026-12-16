@@ -64,6 +64,9 @@ upwell = "upwell.cli:main"
 [project.entry-points."upwell.engines"]
 [project.entry-points."upwell.estimators"]
 
+[tool.uv.sources]
+upwell-kernels = { path = "kernels/rolling" }
+
 [project.urls]
 Homepage = "https://github.com/upwell/upwell"
 

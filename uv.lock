@@ -6090,6 +6090,9 @@ engines = [
 forecast = [
     { name = "prophet" },
 ]
+kernels = [
+    { name = "upwell-kernels" },
+]
 mcp = [
     { name = "fastmcp" },
 ]
@@ -6170,12 +6173,13 @@ requires-dist = [
     { name = "torch", marker = "extra == 'sentiment'", specifier = ">=2.2" },
     { name = "transformers", marker = "extra == 'all'", specifier = ">=4.40" },
     { name = "transformers", marker = "extra == 'sentiment'", specifier = ">=4.40" },
+    { name = "upwell-kernels", marker = "extra == 'kernels'", directory = "kernels/rolling" },
     { name = "vectorbt", marker = "extra == 'all'", specifier = ">=0.26" },
     { name = "vectorbt", marker = "extra == 'engines'", specifier = ">=0.26" },
     { name = "xgboost", marker = "extra == 'all'", specifier = ">=2.0" },
     { name = "xgboost", marker = "extra == 'models'", specifier = ">=2.0" },
 ]
-provides-extras = ["tui", "data", "mcp", "sources", "quant", "engines", "models", "forecast", "sentiment", "agent", "all"]
+provides-extras = ["tui", "data", "mcp", "sources", "quant", "engines", "models", "forecast", "sentiment", "agent", "kernels", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -6184,6 +6188,18 @@ dev = [
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "ruff", specifier = ">=0.6" },
 ]
+
+[[package]]
+name = "upwell-kernels"
+version = "0.1.0"
+source = { directory = "kernels/rolling" }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = ">=1.26" }]
 
 [[package]]
 name = "urllib3"
