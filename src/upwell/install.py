@@ -6,6 +6,7 @@ corpus without the repository's ``scripts/`` directory.
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -66,4 +67,89 @@ def install_corpus(
         "chunks": len(chunks),
         "embedded": embed,
         "index": meta,
+    }
+
+
+SKILL_FILENAME = "SKILL.md"
+
+
+def _bundled_skills_source() -> Path:
+    here = Path(__file__).resolve()
+    candidates = [
+        here.parent / "assets" / "skills",
+        here.parents[2] / "skills",
+    ]
+    for candidate in candidates:
+        if candidate.is_dir() and any(candidate.glob(f"*/{SKILL_FILENAME}")):
+            return candidate
+    raise ConfigError(
+        "bundled skills not found; reinstall upwell or pass an explicit skills source"
+    )
+
+
+def _skill_directories(source: Path) -> dict[str, Path]:
+    if not source.is_dir():
+        raise ConfigError(f"skills source not found: {source}")
+    found: dict[str, Path] = {}
+    for child in sorted(source.iterdir(), key=lambda path: path.name.lower()):
+        if not child.is_dir() or child.name.startswith(("_", ".")):
+            continue
+        if (child / SKILL_FILENAME).is_file():
+            found[child.name] = child
+    if not found:
+        raise ConfigError(f"no bundled skills found under {source}")
+    return found
+
+
+def user_skills_root() -> Path:
+    return Path.home() / ".config" / "upwell" / "skills"
+
+
+def install_skills(
+    root: str | Path = ".",
+    *,
+    names: Sequence[str] | None = None,
+    user: bool = False,
+    force: bool = False,
+    source: str | Path | None = None,
+    user_root: str | Path | None = None,
+    out: Callable[[str], None] = print,
+) -> dict[str, Any]:
+    """Copy bundled skills into a project or user skills directory."""
+    skills_source = Path(source) if source is not None else _bundled_skills_source()
+    available = _skill_directories(skills_source)
+    requested = [str(name).strip() for name in (names or []) if str(name).strip()]
+    unknown = [name for name in requested if name not in available]
+    if unknown:
+        raise ConfigError(f"unknown skill(s): {unknown}; available: {sorted(available)}")
+    selected = requested or sorted(available)
+    if user:
+        destination = Path(user_root) if user_root is not None else user_skills_root()
+        target = "user"
+    else:
+        destination = Path(root) / ".upwell" / "skills"
+        target = "project"
+    destination.mkdir(parents=True, exist_ok=True)
+    installed: list[str] = []
+    skipped: list[str] = []
+    for name in selected:
+        child = available[name]
+        target_dir = destination / name
+        if target_dir.exists() and not force:
+            skipped.append(name)
+            out(f"Skipped {name} (already installed at {target_dir}); use --force to replace.")
+            continue
+        if target_dir.exists() and force:
+            shutil.rmtree(target_dir)
+        shutil.copytree(child, target_dir)
+        installed.append(name)
+        out(f"Installed skill {name} -> {target_dir}")
+    return {
+        "target": target,
+        "source": str(skills_source),
+        "destination": str(destination),
+        "installed": installed,
+        "skipped": skipped,
+        "count": len(installed),
+        "available": sorted(available),
     }

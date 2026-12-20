@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "upwell"
-version = "0.1.0"
-description = "A quant research harness for the terminal — point-in-time data, auditable results, artifacts with hashes."
+version = "1.0.0"
+description = "A quant research harness for the terminal - point-in-time data, auditable results, artifacts with hashes."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 authors = [{ name = "upwell contributors" }]
 keywords = ["quant", "trading", "backtesting", "research", "tui"]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
   "Intended Audience :: Financial and Insurance Industry",
   "Intended Audience :: Science/Research",
@@ -81,8 +81,11 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/upwell"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "upwell/assets/skills"
+
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "scripts", "README.md", "LICENSE", "pyproject.toml"]
+include = ["src", "skills", "tests", "scripts", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

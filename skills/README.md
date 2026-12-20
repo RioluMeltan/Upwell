@@ -1,6 +1,7 @@
 # skills/
 
-Procedures the agent loads on match — not knowledge, not tools. Read `docs/10-skills.md` before
+Procedures the agent loads on match - not knowledge, not tools. Each skill is a
+decision procedure with falsifiable gates; read `_template/SKILL.md` before
 adding one.
 
 ```
@@ -11,34 +12,51 @@ skills/
   leakage-audit/            shipped
   multiple-testing/         shipped
   text-signal-lag/          shipped
-  research-memory/          shipped text, runtime pending phase 4 (no `memory` tool yet)
-  consequential-decision/   shipped text, runtime pending phase 4 (no `debate` tool yet)
+  research-memory/          shipped
+  consequential-decision/   shipped
   research-feasibility/     shipped
   compiled-kernels/         shipped
 ```
+
+## Install
+
+Bundled skills are installed on demand into the project skills directory
+(`.upwell/skills/`) or the user-wide directory (`~/.config/upwell/skills/`):
+
+```bash
+upwell install skills                                  # all bundled skills into this project
+upwell install skills --user                           # all bundled skills for this user
+upwell install skills split-hygiene leakage-audit     # only named skills
+upwell install skills --force                          # replace existing copies
+```
+
+From a source checkout the repository `skills/` directory is also discovered
+directly. Run `upwell skills check` to validate installed skills and their
+requirements.
 
 ## Status
 
 | Skill | Needs | Status |
 |---|---|---|
-| `split-hygiene` | `fit`, `walkforward`, `sweep` | text complete |
-| `leakage-audit` | `backtest`, `exec` | text complete |
-| `multiple-testing` | `sweep`, `backtest` | text complete |
-| `text-signal-lag` | `news`, `sentiment`, `bars` | text complete |
-| `research-memory` | `memory` tool (phase 4) | text complete, tool pending |
-| `consequential-decision` | `debate` tool (phase 4) | text complete, tool pending |
-| `research-feasibility` | `limits` | text complete |
-| `compiled-kernels` | `upwell bench` | text complete |
+| `split-hygiene` | `fit`, `walkforward`, `sweep` | ready |
+| `leakage-audit` | `backtest`, `exec` | ready |
+| `multiple-testing` | `sweep`, `backtest` | ready |
+| `text-signal-lag` | `news`, `filings`, `sentiment`, `bars` | ready |
+| `research-memory` | `memory`, `backtest` | ready |
+| `consequential-decision` | `debate`, `memory` | ready |
+| `research-feasibility` | `limits`, `bars`, `memory` | ready |
+| `compiled-kernels` | `upwell bench` (optional Rust kernel) | ready |
 
-Six more are planned in `docs/10-skills.md` §Bundled inventory: `vol-targeting-and-sizing`,
-`cross-sectional-momentum`, `time-series-momentum`, `factor-construction`, `portfolio-construction`
-and `factor-mining`.
+Planned, not yet bundled: `vol-targeting-and-sizing`,
+`cross-sectional-momentum`, `time-series-momentum`, `factor-construction`,
+`portfolio-construction`, `factor-mining`.
 
-`cost-sensitivity` is not a skill — it is `backtest(cost_sweep=True)`. `purged-cv` became
+`cost-sensitivity` is not a skill - it is a cost sweep over `backtest`. `purged-cv` became
 `split-hygiene`.
 
-Nothing becomes `1.0.0` until `upwell skills check` passes and the body hash is recorded in
-`skills/index.json`. The loader is built (phase 4.5); `upwell skills check` is green on all eight.
+All eight skills are version `1.0.0` and pass `upwell skills check`. Each loaded
+skill body is SHA-256 hashed in the run manifest alongside its gates, so a run
+that skipped a gate is visibly incomplete.
 
 ## Hard rules for anything in this folder
 
@@ -46,5 +64,5 @@ Nothing becomes `1.0.0` until `upwell skills check` passes and the body hash is 
 2. One procedure per skill.
 3. Decision first, gates second, steps third.
 4. `requires` must match what the body uses; the loader enforces it.
-5. ≤120 lines of body.
+5. At most 120 lines of body.
 6. Skills never change config, add tools, or read keys.

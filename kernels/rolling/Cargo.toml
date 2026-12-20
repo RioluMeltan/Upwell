@@ -1,6 +1,6 @@
 [package]
 name = "upwell-kernels"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
 description = "Compiled rolling mean/std kernels for Upwell."

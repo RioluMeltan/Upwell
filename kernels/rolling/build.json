@@ -1,12 +1,12 @@
 {
   "compiler": "rustc 1.95.0 (59807616e 2026-04-14)",
   "flags": "--release",
-  "source_sha256": "dc1543b94f96e2e4f108abe149bb557031e975f8a0cdc59c732f8138401eef11",
-  "built_at": "2026-12-16T01:24:53.781810Z",
-  "wheel_filename": "upwell_kernels-0.1.0-cp311-abi3-win_amd64.whl",
-  "wheel_sha256": "cd97111d7b597ea2067d31cdf6117664c0fa6384585b2e86787d06359f27a7c3",
-  "parity_report_artifact_id": "art_20261216T012453_004a2b",
-  "parity_report_artifact": "art_20261216T012453_004a2b",
+  "source_sha256": "7684936b8aa8fd9cf6bcda29098a8c135e29ebb270577382e910416c0af65aec",
+  "built_at": "2026-12-20T14:56:33.325906Z",
+  "wheel_filename": "upwell_kernels-1.0.0-cp311-abi3-win_amd64.whl",
+  "wheel_sha256": "d92887b6f703b8d4ff6ffa9eff32bb72052a41ca514efc8130e81f0cd2051a19",
+  "parity_report_artifact_id": "art_20261220T145633_743a26",
+  "parity_report_artifact": "art_20261220T145633_743a26",
   "parity_report": {
     "kind": "parity_report",
     "kernel": "rolling_mean_std",
@@ -16,8 +16,8 @@
     "masks_match": true,
     "passed": true,
     "max_abs_error": 5.684341886080802e-14,
-    "rust_version": "0.1.0",
-    "source_sha256": "dc1543b94f96e2e4f108abe149bb557031e975f8a0cdc59c732f8138401eef11",
-    "artifact_id": "art_20261216T012453_004a2b"
+    "rust_version": "1.0.0",
+    "source_sha256": "7684936b8aa8fd9cf6bcda29098a8c135e29ebb270577382e910416c0af65aec",
+    "artifact_id": "art_20261220T145633_743a26"
   }
 }

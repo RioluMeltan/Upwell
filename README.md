@@ -6,12 +6,13 @@ than asking a bag of vendor tools for opinions.
 
 MIT. `uv`-installable. No account, no telemetry.
 
-**Status:** phases 1–4 ship: substrate + demo + CLI/TUI + agent graph, honest evaluation
+**Status:** 1.0.0. Phases 1-4 ship: substrate + demo + CLI/TUI + agent graph, honest evaluation
 (sweep, walkforward, event engine, leakage probes, null models, limits), text
 (news/web/social, sentiment with publication lag, cited knowledge retrieval), and the harness
 layer (records, memory register, adversarial panel, flows, skills runtime, telemetry, paper
-broker, factor/portfolio/risk tools). Outstanding: `macro` and `filings` are specified but not
-built; compiled kernels (4.9) are not started.
+broker, factor/portfolio/risk tools). Also shipped: the non-model access registry
+(`upwell credentials`, Settings -> Access), `macro` (FRED/ALFRED) and `filings` (SEC EDGAR),
+and the optional compiled rolling kernel (`upwell[kernels]`).
 
 ## Quickstart (offline, no keys)
 
@@ -33,6 +34,7 @@ uv tool install upwell             # core: stdlib only, CLI verbs
 uv tool install "upwell[data]"     # demo, parquet lake, live HTTP data
 uv tool install "upwell[tui]"      # Textual interface
 uv tool install "upwell[agent]"    # LangGraph + OpenAI-compatible models + keyring
+uv tool install "upwell[kernels]"  # optional compiled rolling-kernel wheel
 uv tool install "upwell[all]"
 ```
 
@@ -57,6 +59,10 @@ upwell config explain costs.spread_bps
 upwell config set model.provider ollama
 upwell models list
 upwell sources list
+upwell credentials list
+upwell macro --series-ids DGS10 --as-of 2024-12-31
+upwell filings AAPL --as-of 2024-12-31
+upwell bench
 upwell agent --as-of 2024-12-31 "compare momentum on SPY and BTC"
 ```
 
@@ -89,7 +95,9 @@ command.
 |---|---|---|---|
 | `demo` | equity + crypto | none | bundled fixture, offline |
 | `binance` | crypto | none | public market data, `BTCUSDT` style pairs |
-| Alpaca | equity | free key | next up (phase 1b) |
+| `fred` | macro | `FRED_API_KEY` | FRED/ALFRED vintage-aware series |
+| `edgar` | filings | `SEC_USER_AGENT` | SEC submissions, acceptance-datetime aware |
+| Alpaca | equity | free key | credential entry exists in Settings -> Access; adapter not yet shipped |
 
 Use `--feed binance` (or `data.feed = "binance"` / `UPWELL_FEED=binance`) for
 live crypto. Reads are cached in `data/bars/` and served from the lake on the
@@ -123,8 +131,8 @@ and where the current key came from.
 strips, a 2×2 delegation grid, and workspaces:
 
 - `1`–`9`, `0` — the ten workspaces: grid, research, data, backtest, sweep, models, runs,
-  config, claims, stats, flows (see `docs/TUI.md`)
-- `Esc` back · `q` quit · `Tab` to the prompt
+  config, claims, stats, flows
+- `Esc` back - `q` quit - `Tab` to Ask Upwell (Grid workspace only)
 
 Every number is a door: run ids, artifact hashes and the call that produced them
 are one keypress apart.
@@ -144,8 +152,9 @@ probes; the event engine refuses a strategy that tries to read past `as_of`.
 ## First run
 
 The first time you run bare `upwell` in a terminal, a setup wizard asks what to
-install, offers to run the exact `uv tool install "upwell[...]"` command, and can
-install an essential/standard/all corpus. It records the choices in
+install, offers to run the exact `uv tool install "upwell[...]"` command, can
+install an essential/standard/all corpus, and can copy the bundled skills into
+the project's `.upwell/skills/` directory. It records the choices in
 `~/.upwell/setup.json`; rerun it with `upwell setup`, or skip it with
 `UPWELL_SKIP_SETUP=1` / `upwell --no-setup`. Non-interactive runs and scripts
 never trigger it.
@@ -153,6 +162,7 @@ never trigger it.
 ## Install profiles
 
 ```bash
+upwell install skills               # bundled skills into .upwell/skills/ (also --user, --force)
 upwell install corpus --essential   # statsmodels + NIST: the core maths/stats set
 upwell install corpus --standard    # + scikit-learn user guide
 upwell install corpus --all         # + SEC EDGAR access docs
@@ -203,13 +213,20 @@ metrics and 0.1/0.5/0.9 quantiles. Workspace `5` shows the model registry.
 
 ## Skills and knowledge
 
-Four skills ship in `skills/`, each a judgement procedure rather than advice: `split-hygiene`,
-`leakage-audit`, `multiple-testing`, `text-signal-lag`. Only `name` + `description` are loaded by
-default (~25 tokens each); the body loads on match, and `gates` are copied into the run manifest so a
-result that skipped one is visibly incomplete.
+Eight skills ship in `skills/`, each a judgement procedure rather than advice: `split-hygiene`,
+`leakage-audit`, `multiple-testing`, `text-signal-lag`, `research-memory`,
+`consequential-decision`, `research-feasibility`, and `compiled-kernels`. Only `name` +
+`description` are loaded by default (~25 tokens each); the body loads on match, and `gates` are
+copied into the run manifest so a result that skipped one is visibly incomplete.
 
-Everything that is a deterministic check is **not** a skill — it is a schema or a default:
-`data-quality-gate` runs as a postcondition on `bars`, `cost-sensitivity` as `backtest(cost_sweep=True)`.
+Install the bundled skills into the current project with `upwell install skills` (written to
+`.upwell/skills/`), or anywhere for your user with `upwell install skills --user` (written to
+`~/.config/upwell/skills/`). Pass skill names to install only a subset, or `--force` to replace an
+existing copy. From a source checkout, the repository `skills/` directory is also discovered
+directly.
+
+Everything that is a deterministic check is **not** a skill - it belongs in a schema or a tool
+default.
 
 The knowledge corpus holds only text that is free to redistribute: statsmodels docs, scikit-learn
 docs, NIST e-Handbook sections, SEC EDGAR documentation. Everything else — FRED methodology, factor
@@ -224,6 +241,17 @@ uv run python scripts/embed_corpus.py --query "time series split" -k 5
 
 The default backend is feature hashing plus BM25 — no model download, no network. `--backend
 fastembed` (bge-small, ONNX) swaps in a semantic retriever behind the same contract.
+
+## Compiled kernels (optional)
+
+The rolling mean/std kernel is optional and never required for correctness: without it, Upwell
+uses the numpy implementation. Install the separate `upwell-kernels` distribution with
+`uv tool install "upwell[kernels]"` (or `uv sync --extra kernels` in a checkout). As of 1.0.0 the
+published prebuilt wheel is Linux-only; on macOS/Windows build it locally with
+`python scripts/build_kernels.py` (requires Rust + maturin), or use the numpy fallback.
+
+`upwell bench` reports the active `kernel_path`, `python_ms`, `numpy_ms`, optional `rust_ms`, and
+the speedup ratio; run manifests record `kernel` and `kernel_build_hash`.
 
 ## Development
 
@@ -250,12 +278,13 @@ See `CONTRIBUTING.md` for dev setup, architecture rules and how to add a tool.
 
 ## Publishing
 
-Pushing a `v*` tag (e.g. `v0.1.0`) runs `.github/workflows/publish.yml`: lint,
+Pushing a `v*` tag (e.g. `v1.0.0`) runs `.github/workflows/publish.yml`: lint,
 format, types, tests and the offline demo gate the build; `uv build` produces
-the sdist and wheel; and `pypa/gh-action-pypi-publish` uploads to PyPI using
-trusted publishing (OIDC, `environment: pypi`) with no stored tokens. Maintainers
-configure the trusted publisher on PyPI for this repo, workflow `publish.yml`,
-environment `pypi`.
+the sdist and wheel, maturin builds the optional `upwell-kernels` wheel, and
+`pypa/gh-action-pypi-publish` uploads both distributions to PyPI using trusted
+publishing (OIDC, `environment: pypi`) with no stored tokens. Maintainers
+configure trusted publishers on PyPI for both `upwell` and `upwell-kernels`, for
+this repo, workflow `publish.yml`, environment `pypi`.
 
 ## Not investment advice
 

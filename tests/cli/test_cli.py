@@ -18,7 +18,7 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
 def test_version_flag() -> None:
     result = run("--version")
     assert result.returncode == 0
-    assert "Upwell 0.1.0" in result.stdout
+    assert "Upwell 1.0.0" in result.stdout
 
 
 def test_no_arguments_prints_usage() -> None:

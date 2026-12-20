@@ -46,7 +46,7 @@ def test_first_run_uses_state_file_and_environment(tmp_path) -> None:
 def test_run_setup_records_choices(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(setup, "installed", lambda extra: False)
     state_file = tmp_path / "setup.json"
-    answers = iter(["1", "n", "n"])
+    answers = iter(["1", "n", "n", "n"])
 
     state = setup.run_setup(
         ask=lambda prompt: next(answers),
@@ -56,6 +56,7 @@ def test_run_setup_records_choices(tmp_path, monkeypatch) -> None:
     )
     assert state["extras"] == ["data"]
     assert state["corpus"] is None
+    assert state["skills"] == []
     saved = json.loads(state_file.read_text(encoding="utf-8"))
     assert saved["extras"] == ["data"]
     assert saved["version"]
@@ -70,7 +71,7 @@ def test_run_setup_installs_a_corpus_profile_when_chosen(tmp_path, monkeypatch) 
         return {"sources": ["statsmodels", "nist"]}
 
     monkeypatch.setattr(setup, "install_corpus", fake_install)
-    answers = iter(["1", "n", "e"])
+    answers = iter(["1", "n", "e", "n"])
     state = setup.run_setup(
         ask=lambda prompt: next(answers),
         out=lambda _: None,
@@ -84,7 +85,7 @@ def test_run_setup_installs_a_corpus_profile_when_chosen(tmp_path, monkeypatch) 
 def test_run_setup_can_run_the_install_command(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(setup, "installed", lambda extra: False)
     commands: list[str] = []
-    answers = iter(["1", "y", "n"])
+    answers = iter(["1", "y", "n", "n"])
     setup.run_setup(
         ask=lambda prompt: next(answers),
         out=lambda _: None,
@@ -93,6 +94,26 @@ def test_run_setup_can_run_the_install_command(tmp_path, monkeypatch) -> None:
         environ={},
     )
     assert commands and "upwell[data]" in commands[0]
+
+
+def test_run_setup_installs_skills_when_chosen(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(setup, "installed", lambda extra: False)
+    calls: list[str] = []
+
+    def fake_skills(root, *, out):
+        calls.append(str(root))
+        return {"installed": ["split-hygiene"], "skipped": []}
+
+    monkeypatch.setattr(setup, "install_skills", fake_skills)
+    answers = iter(["1", "n", "n", "y"])
+    state = setup.run_setup(
+        ask=lambda prompt: next(answers),
+        out=lambda _: None,
+        state_file=tmp_path / "setup.json",
+        environ={},
+    )
+    assert calls == ["."]
+    assert state["skills"] == ["split-hygiene"]
 
 
 def test_cli_has_setup_and_no_setup_flag() -> None:

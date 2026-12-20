@@ -1,4 +1,4 @@
-"""First-run setup: choose extras and corpus, then record that setup happened."""
+"""First-run setup: choose extras, corpus and bundled skills, then record that setup happened."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Any
 
 from upwell import __version__
 from upwell.domain.core.clock import SystemClock
-from upwell.install import CORPUS_PROFILES, install_corpus
+from upwell.install import CORPUS_PROFILES, install_corpus, install_skills
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,10 +134,29 @@ def run_setup(
     else:
         out("Corpus skipped; run `upwell install corpus --essential` when needed.")
 
+    skills_answer = ask("Skills: install bundled skills into this project? [y/N] ")
+    skills_installed: list[str] = []
+    if skills_answer.strip().lower() in {"y", "yes", "s"}:
+        out("Installing bundled skills...")
+        try:
+            result = install_skills(root, out=out)
+            skills_installed = list(result["installed"])
+            if result["skipped"]:
+                out(
+                    "Some skills were already installed; "
+                    "use `upwell install skills --force` to replace."
+                )
+        except Exception as exc:  # installation should never crash setup
+            out(f"Skills install failed: {exc}")
+            out("Run later: upwell install skills")
+    else:
+        out("Skills skipped; run `upwell install skills` when needed.")
+
     state = {
         "version": __version__,
         "extras": extras,
         "corpus": profile,
+        "skills": skills_installed,
         "completed_at": SystemClock().iso(),
     }
     path = Path(state_file or state_path())

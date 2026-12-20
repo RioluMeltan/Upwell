@@ -193,8 +193,8 @@ def _parity_report(wheel: Path, source_hash: str) -> tuple[dict[str, Any], str]:
 
 
 def build(out_dir: Path, record: Path) -> dict[str, Any]:
-    source_hash = source_sha256()
     wheel = _build_wheel(out_dir)
+    source_hash = source_sha256()
     report, artifact_id = _parity_report(wheel, source_hash)
     from upwell.domain.core.clock import SystemClock
 

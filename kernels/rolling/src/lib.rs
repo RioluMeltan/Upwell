@@ -48,6 +48,6 @@ fn rolling_mean_std<'py>(
 #[pymodule]
 fn upwell_kernels(_py: Python<'_>, module: &PyModule) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(rolling_mean_std, module)?)?;
-    module.add("__version__", "0.1.0")?;
+    module.add("__version__", "1.0.0")?;
     Ok(())
 }

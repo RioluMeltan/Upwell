@@ -9,7 +9,7 @@ import upwell
 
 
 def test_version_is_exposed() -> None:
-    assert upwell.__version__ == "0.1.0"
+    assert upwell.__version__ == "1.0.0"
 
 
 def test_importing_core_pulls_in_no_heavy_frameworks() -> None:

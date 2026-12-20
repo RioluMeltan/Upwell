@@ -105,8 +105,33 @@ def build_parser() -> argparse.ArgumentParser:
     skills_actions = skills_cmd.add_subparsers(dest="skills_action", required=True)
     skills_actions.add_parser("check", help="validate bundled and project skills")
 
-    install = subparsers.add_parser("install", help="install demo data or the retrieval corpus")
+    install = subparsers.add_parser(
+        "install", help="install bundled skills or the retrieval corpus"
+    )
     install_actions = install.add_subparsers(dest="install_action", required=True)
+    skills_install = install_actions.add_parser(
+        "skills", help="copy bundled skills into a project or user skills directory"
+    )
+    skills_install.add_argument(
+        "names",
+        nargs="*",
+        help="skill names to install (default: all bundled skills)",
+    )
+    skills_install.add_argument(
+        "--root",
+        default=".",
+        help="project root; skills are written under <root>/.upwell/skills",
+    )
+    skills_install.add_argument(
+        "--user",
+        action="store_true",
+        help="install under ~/.config/upwell/skills instead of a project",
+    )
+    skills_install.add_argument(
+        "--force",
+        action="store_true",
+        help="replace already installed skill directories",
+    )
     corpus = install_actions.add_parser("corpus", help="fetch and embed the RAG corpus")
     profiles = corpus.add_mutually_exclusive_group()
     profiles.add_argument("--essential", action="store_const", const="essential", dest="profile")
@@ -255,6 +280,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(bench(Path.cwd()), indent=2))
             return 0
         if args.command == "install":
+            if args.install_action == "skills":
+                from upwell.install import install_skills
+
+                result = install_skills(
+                    Path(args.root),
+                    names=args.names,
+                    user=args.user,
+                    force=args.force,
+                    out=lambda _: None,
+                )
+                print(json.dumps(result, indent=2))
+                return 0
             from upwell.install import install_corpus
 
             result = install_corpus(
