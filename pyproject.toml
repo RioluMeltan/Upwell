@@ -3,14 +3,14 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "upwell"
+name = "Upwell"
 version = "1.0.0"
 description = "A quant research harness for the terminal - point-in-time data, auditable results, artifacts with hashes."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-authors = [{ name = "upwell contributors" }]
+authors = [{ name = "RioluMeltan" }]
 keywords = ["quant", "trading", "backtesting", "research", "tui"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
@@ -68,7 +68,7 @@ upwell = "upwell.cli:main"
 upwell-kernels = { path = "kernels/rolling" }
 
 [project.urls]
-Homepage = "https://github.com/upwell/upwell"
+Homepage = "https://github.com/RioluMeltan/Upwell"
 
 [dependency-groups]
 dev = [
