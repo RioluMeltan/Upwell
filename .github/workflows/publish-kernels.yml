@@ -23,9 +23,22 @@ jobs:
           enable-cache: true
       - name: Install Python
         run: uv python install 3.12
+      - name: Check whether this kernel version is already published
+        id: check
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' kernels/rolling/pyproject.toml | head -n 1)
+          code=$(curl -s -o /dev/null -w "%{http_code}" "https://pypi.org/pypi/upwell-kernels/${version}/json")
+          if [ "$code" = "200" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build optional kernel wheel
+        if: steps.check.outputs.exists != 'true'
         run: uvx maturin build --release --manifest-path kernels/rolling/Cargo.toml --out dist-kernels
       - name: Publish to PyPI
+        if: steps.check.outputs.exists != 'true'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist-kernels/
