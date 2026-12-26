@@ -278,13 +278,17 @@ See `CONTRIBUTING.md` for dev setup, architecture rules and how to add a tool.
 
 ## Publishing
 
-Pushing a `v*` tag (e.g. `v1.0.0`) runs `.github/workflows/publish.yml`: lint,
-format, types, tests and the offline demo gate the build; `uv build` produces
-the sdist and wheel, maturin builds the optional `upwell-kernels` wheel, and
-`pypa/gh-action-pypi-publish` uploads both distributions to PyPI using trusted
-publishing (OIDC, `environment: pypi`) with no stored tokens. Maintainers
-configure trusted publishers on PyPI for both `upwell` and `upwell-kernels`, for
-this repo, workflow `publish.yml`, environment `pypi`.
+Pushing a `v*` tag (e.g. `v1.0.0`) runs two workflows using trusted publishing
+(OIDC, `environment: pypi`) with no stored tokens:
+
+- `.github/workflows/publish.yml` runs lint, format, types, tests and the offline
+  demo, then builds and uploads the `upwell` sdist and wheel.
+- `.github/workflows/publish-kernels.yml` builds and uploads the optional
+  `upwell-kernels` wheel.
+
+Maintainers configure PyPI trusted publishers for `upwell` with workflow
+`publish.yml` and for `upwell-kernels` with workflow `publish-kernels.yml`, both
+for this repo and environment `pypi`.
 
 ## Not investment advice
 
