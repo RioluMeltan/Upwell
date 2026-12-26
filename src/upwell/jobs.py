@@ -90,10 +90,12 @@ class JobQueue:
     ) -> str:
         """Queue ``fn(*args, **kwargs)`` and return its deterministic job id."""
         if not callable(fn):
-            raise TypeError("job must be callable")
+            raise TypeError("job is not callable; pass a function or callable object")
         with self._condition:
             if self._closed:
-                raise RuntimeError("job queue is closed")
+                raise RuntimeError(
+                    "job queue is closed; create a new queue or submit before closing it"
+                )
             self._sequence += 1
             job_id = f"job_{self._sequence:06d}"
             job = Job(

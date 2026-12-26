@@ -104,11 +104,13 @@ def rolling_mean_std(
 ) -> tuple[Any, Any]:
     """Run the rolling mean/std kernel through the selected backend."""
     if window < 1:
-        raise ValueError("window must be >= 1")
+        raise ValueError("window is below 1; pass an integer of at least 1")
     numpy = require("numpy", extra="data")
     values = numpy.ascontiguousarray(x, dtype=numpy.float64)
     if values.ndim != 1:
-        raise ValueError("x must be a contiguous 1-D float64 array")
+        raise ValueError(
+            "kernel input has the wrong shape or dtype; pass a contiguous 1-D float64 array"
+        )
     choice = _choice(path)
     module = _rust_module()
     if choice != "numpy" and module is not None:

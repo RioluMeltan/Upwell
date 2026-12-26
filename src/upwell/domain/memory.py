@@ -318,7 +318,9 @@ class MemoryRegister:
         if kind == "claim":
             statement = body.get("statement")
             if not isinstance(statement, str) or not statement.strip():
-                raise SchemaError("claim body requires a non-empty 'statement'")
+                raise SchemaError(
+                    "claim body is missing a statement; set 'statement' to the claim text"
+                )
             status = _status_for(kind, body)
             if status not in CLAIM_STATUSES:
                 raise SchemaError(
@@ -327,11 +329,18 @@ class MemoryRegister:
         elif kind == "prereg":
             hypothesis = body.get("hypothesis")
             if not isinstance(hypothesis, str) or not hypothesis.strip():
-                raise SchemaError("prereg body requires a non-empty 'hypothesis'")
+                raise SchemaError(
+                    "prereg body is missing a hypothesis; set 'hypothesis' to a non-empty statement"
+                )
             if not isinstance(body.get("grid"), Mapping):
-                raise SchemaError("prereg body requires a 'grid' mapping")
+                raise SchemaError(
+                    "prereg body is missing a grid mapping; "
+                    "set 'grid' to the planned parameter grid"
+                )
             if not isinstance(body.get("acceptance"), Mapping):
-                raise SchemaError("prereg body requires an 'acceptance' mapping")
+                raise SchemaError(
+                    "prereg body is missing acceptance criteria; set 'acceptance' to a mapping"
+                )
             body.setdefault("written", created)
         elif kind == "negative":
             cause = body.get("cause_of_death")
@@ -342,7 +351,9 @@ class MemoryRegister:
         elif kind == "lesson":
             statement = body.get("statement")
             if not isinstance(statement, str) or not statement.strip():
-                raise SchemaError("lesson body requires a non-empty 'statement'")
+                raise SchemaError(
+                    "lesson body is missing a statement; set 'statement' to the lesson text"
+                )
         else:  # pragma: no cover - guarded by remember()
             raise SchemaError(f"unsupported memory kind {kind!r}")
 
@@ -363,7 +374,7 @@ class MemoryRegister:
         if kind not in MEMORY_KINDS:
             raise SchemaError(f"unknown memory kind {kind!r}; expected one of {MEMORY_KINDS}")
         if body is not None and not isinstance(body, Mapping):
-            raise SchemaError("memory body must be a mapping")
+            raise SchemaError("memory body is not a mapping; pass a dict of memory fields")
         normalised_body = dict(body or {})
         if body_fields:
             normalised_body.update(body_fields)
@@ -467,7 +478,7 @@ class MemoryRegister:
         if kind is not None and kind not in MEMORY_KINDS:
             raise SchemaError(f"unknown memory kind {kind!r}; expected one of {MEMORY_KINDS}")
         if limit < 1:
-            raise SchemaError("recall limit must be at least 1")
+            raise SchemaError("recall limit is below 1; request at least one record")
         limit = min(int(limit), 100)
         query_terms = _tokens(query)
         now_iso = to_iso(self.clock.now())
@@ -551,15 +562,20 @@ class MemoryRegister:
         """Append a new version of a claim with a new status and verdict basis."""
         if status not in {"supported", "falsified", "expired", "inconclusive"}:
             raise SchemaError(
-                "adjudicate status must be one of "
-                "('supported', 'falsified', 'expired', 'inconclusive')"
+                "adjudicate received an unknown status; "
+                "choose supported, falsified, expired or inconclusive"
             )
         if isinstance(basis, str):
             if not basis.strip():
-                raise SchemaError("adjudicate requires a non-empty verdict basis")
+                raise SchemaError(
+                    "adjudicate is missing a verdict basis; "
+                    "set verdict_basis to explain the decision"
+                )
             basis_value: Any = basis.strip()
         elif basis is None or (isinstance(basis, (Mapping, list, tuple)) and not basis):
-            raise SchemaError("adjudicate requires a non-empty verdict basis")
+            raise SchemaError(
+                "adjudicate is missing a verdict basis; set verdict_basis to explain the decision"
+            )
         else:
             try:
                 canonical_json(basis)
@@ -581,14 +597,18 @@ class MemoryRegister:
             merged_evidence = list(previous.evidence)
             if evidence is not None:
                 if isinstance(evidence, (str, bytes, bytearray)):
-                    raise SchemaError("evidence must be a list of artifact ids")
+                    raise SchemaError("evidence is not a list; pass a list of artifact id strings")
                 if not list(evidence):
                     raise SchemaError(
-                        "no record without evidence: adjudicate evidence must be non-empty"
+                        "adjudicate has no evidence; "
+                        "cite at least one artifact id before recording a verdict"
                     )
                 for item in evidence:
                     if not isinstance(item, str) or not item.strip():
-                        raise SchemaError("evidence entries must be non-empty artifact id strings")
+                        raise SchemaError(
+                            "evidence contains an empty or non-string entry; "
+                            "use non-empty artifact id strings"
+                        )
                     cleaned = item.strip()
                     if cleaned not in merged_evidence:
                         merged_evidence.append(cleaned)
@@ -620,7 +640,9 @@ class MemoryRegister:
     ) -> dict[str, Any]:
         """Mark a record retired without deleting any version."""
         if not isinstance(reason, str) or not reason.strip():
-            raise SchemaError("forget requires a non-empty reason")
+            raise SchemaError(
+                "forget is missing a reason; explain why the record is being forgotten"
+            )
         created = to_iso(self.clock.now())
         with self._tx() as conn:
             row = self._latest_row(conn, record_id)
@@ -633,12 +655,17 @@ class MemoryRegister:
             merged_evidence = list(previous.evidence)
             if evidence is not None:
                 if isinstance(evidence, (str, bytes, bytearray)):
-                    raise SchemaError("evidence must be a list of artifact ids")
+                    raise SchemaError("evidence is not a list; pass a list of artifact id strings")
                 if not list(evidence):
-                    raise SchemaError("no record without evidence: forget evidence cannot be empty")
+                    raise SchemaError(
+                        "forget has no evidence; cite the artifacts that justify forgetting"
+                    )
                 for item in evidence:
                     if not isinstance(item, str) or not item.strip():
-                        raise SchemaError("evidence entries must be non-empty artifact id strings")
+                        raise SchemaError(
+                            "evidence contains an empty or non-string entry; "
+                            "use non-empty artifact id strings"
+                        )
                     cleaned = item.strip()
                     if cleaned not in merged_evidence:
                         merged_evidence.append(cleaned)

@@ -66,9 +66,9 @@ def psi(
 ) -> float | None:
     """Population Stability Index between a reference and a live window."""
     if bins < 1:
-        raise ValueError("bins must be at least 1")
+        raise ValueError("drift bins is below 1; pass an integer of at least 1")
     if epsilon <= 0.0:
-        raise ValueError("epsilon must be positive")
+        raise ValueError("epsilon is zero or negative; pass a small positive number")
     reference = _clean(expected)
     live = _clean(actual)
     if not reference or not live:
@@ -102,7 +102,7 @@ def categorical_psi(
 ) -> float | None:
     """PSI for categorical values or weighted category shares."""
     if epsilon <= 0.0:
-        raise ValueError("epsilon must be positive")
+        raise ValueError("epsilon is zero or negative; pass a small positive number")
 
     def _counts(sample: Mapping[str, float] | Sequence[str]) -> dict[str, float]:
         if isinstance(sample, Mapping):

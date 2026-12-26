@@ -46,7 +46,7 @@ def _signal(
         return [1.0] * count
     lookback = int(params.get("lookback", 20))
     if lookback < 1:
-        raise ValueError("momentum lookback must be at least 1")
+        raise ValueError("momentum lookback is below 1; pass a lookback of at least 1")
     raw = [0.0] * count
     for index in range(lookback, count):
         raw[index] = 1.0 if closes[index] > closes[index - lookback] else 0.0
@@ -172,7 +172,7 @@ def prepare_portfolio(
     if strategy not in _STRATEGIES:
         raise ValueError(f"unknown strategy {strategy!r}; expected one of sorted(_STRATEGIES)")
     if not bars:
-        raise ValueError("backtest requires at least one bar")
+        raise ValueError("backtest received no bars; pass a bars artifact with at least one row")
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in bars:
         grouped[str(row["instrument_id"])].append(dict(row))
@@ -233,7 +233,7 @@ def vector_backtest(
     if strategy not in _STRATEGIES:
         raise ValueError(f"unknown strategy {strategy!r}; expected one of sorted(_STRATEGIES)")
     if not bars:
-        raise ValueError("backtest requires at least one bar")
+        raise ValueError("backtest received no bars; pass a bars artifact with at least one row")
     options = dict(params or {})
     model = costs or CostModel()
 
@@ -247,7 +247,7 @@ def vector_backtest(
     portfolio_costs = prepared.costs
     count = len(maps)
     if not maps:
-        raise ValueError("backtest requires at least one bar")
+        raise ValueError("backtest received no bars; pass a bars artifact with at least one row")
 
     equity_rows: list[dict[str, Any]] = []
     equity = 1.0

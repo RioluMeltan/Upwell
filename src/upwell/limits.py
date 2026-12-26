@@ -326,9 +326,9 @@ def resolution_audit(
     sensitivity study; clearly coarser required resolution is feasible.
     """
     if safety_factor <= 0.0:
-        raise ValueError("safety_factor must be positive")
+        raise ValueError("safety_factor is not positive; pass a value above zero")
     if borderline_factor <= 1.0:
-        raise ValueError("borderline_factor must be greater than 1")
+        raise ValueError("borderline_factor is 1 or less; pass a value greater than 1")
     candidates = {
         "holding_period": _duration_s(holding_period_s),
         "data_granularity": _duration_s(data_granularity_s),
@@ -336,20 +336,22 @@ def resolution_audit(
         "cost_floor": _duration_s(cost_floor_resolution_s),
     }
     if candidates["holding_period"] <= 0.0 or candidates["data_granularity"] <= 0.0:
-        raise ValueError("holding_period_s and data_granularity_s must be positive")
+        raise ValueError(
+            "holding period or data granularity is not positive; pass durations above zero"
+        )
     if candidates["execution_latency"] < 0.0 or candidates["cost_floor"] < 0.0:
-        raise ValueError("latency and cost floor cannot be negative")
+        raise ValueError("latency or cost floor is negative; pass zero or a positive duration")
     horizon_terms = [candidates["holding_period"]]
     if signal_half_life_s is not None:
         half_life = _duration_s(signal_half_life_s)
         if half_life <= 0.0:
-            raise ValueError("signal_half_life_s must be positive")
+            raise ValueError("signal half-life is not positive; pass a duration above zero")
         candidates["signal_half_life"] = half_life
         horizon_terms.append(half_life)
     if rebalance_interval_s is not None:
         rebalance = _duration_s(rebalance_interval_s)
         if rebalance <= 0.0:
-            raise ValueError("rebalance_interval_s must be positive")
+            raise ValueError("rebalance interval is not positive; pass a duration above zero")
         candidates["rebalance_interval"] = rebalance
         horizon_terms.append(rebalance)
 
@@ -362,7 +364,9 @@ def resolution_audit(
     binding = max(available_components, key=lambda key: available_components[key])
     available_s = available_components[binding]
     if available_s <= 0.0:
-        raise ValueError("available resolution must be positive")
+        raise ValueError(
+            "available resolution is not positive; check data_granularity_s and execution_latency_s"
+        )
 
     ratio = required_s / available_s
     if required_s * borderline_factor < available_s:

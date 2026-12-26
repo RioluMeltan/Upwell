@@ -327,14 +327,18 @@ def evaluate_custom(
                 value = int(raw)
             elif isinstance(raw, (int, float)):
                 if not math.isfinite(float(raw)):
-                    raise ValueError("custom metric returned a non-finite number")
+                    raise ValueError(
+                        "custom metric returned NaN or infinity; return a finite number or None"
+                    )
                 value = raw
             elif isinstance(raw, str):
                 value = raw
             else:
                 value = float(raw)
                 if not math.isfinite(value):
-                    raise ValueError("custom metric returned a non-finite number")
+                    raise ValueError(
+                        "custom metric returned NaN or infinity; return a finite number or None"
+                    )
         except Exception as exc:  # isolated: one bad metric never kills a run
             errors.append(
                 {
@@ -386,7 +390,7 @@ def _recordable_value(value: Any) -> MetricValue:
     if isinstance(value, (int, float)):
         number = float(value)
         if not math.isfinite(number):
-            raise ConfigError("metric values must be finite")
+            raise ConfigError("metric contains NaN or infinity; record only finite values")
         return value
     if isinstance(value, str):
         return value
@@ -433,7 +437,7 @@ class Recorder:
             raise ConfigError(f"metric {name!r} is declared as {spec.kind!r}, not {kind!r}")
         resolved_run = run_id or self.run_id
         if not resolved_run:
-            raise ConfigError("run_id is required to record a metric point")
+            raise ConfigError("metric point has no run_id; pass the run that produced it")
         point = MetricPoint(
             run_id=str(resolved_run),
             ts=ts or self.clock.iso(),
@@ -644,7 +648,7 @@ def rollup(
     """
     keys = [by] if isinstance(by, str) else list(by)
     if not keys:
-        raise ConfigError("rollup requires at least one grouping key")
+        raise ConfigError("metric rollup has no grouping key; pass at least one key to group by")
     unknown = [key for key in keys if key not in ROLLUP_KEYS]
     if unknown:
         raise ConfigError(f"unknown rollup key(s) {unknown}; expected one of {ROLLUP_KEYS}")
@@ -1011,7 +1015,7 @@ def record_result(
         run_id or getattr(run, "run_id", None) or getattr(result, "run_id", None) or recorder.run_id
     )
     if not resolved:
-        raise ConfigError("run_id is required to record result metrics")
+        raise ConfigError("result metrics have no run_id; pass the run that produced the result")
     recorded: list[str] = []
     metrics = getattr(result, "metrics", None) or {}
     if isinstance(metrics, Mapping):

@@ -78,10 +78,13 @@ class ModelSettings:
         model = str(config.get("model.name") or preset.default_model)
         if not base_url:
             raise ConfigError(
-                "model.base_url is empty; a custom provider needs an OpenAI-compatible base URL"
+                "custom provider has no base_url; "
+                "set model.base_url to its OpenAI-compatible /v1 endpoint"
             )
         if not model:
-            raise ConfigError("model.name is empty; set a model id in Config → Models")
+            raise ConfigError(
+                "model.name is empty; choose a model id in Config → Models or set model.name"
+            )
         return cls(
             provider=provider,
             model=model,

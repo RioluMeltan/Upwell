@@ -130,7 +130,7 @@ def submit_long_run(
 ) -> str:
     """Submit ``toolbox.sweep`` or ``toolbox.walkforward`` off the transcript."""
     if tool not in {"sweep", "walkforward"}:
-        raise ValueError("long runs are sweep or walkforward")
+        raise ValueError("long-run job was requested for another tool; choose sweep or walkforward")
     handler = getattr(toolbox, tool)
     return queue.submit(handler, *args, name=tool, **kwargs)
 

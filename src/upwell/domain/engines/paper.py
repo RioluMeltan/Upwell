@@ -186,7 +186,7 @@ class PaperBroker:
         clock: Clock | None = None,
     ) -> None:
         if initial_cash <= 0:
-            raise ValueError("initial_cash must be positive")
+            raise ValueError("initial_cash is not positive; pass an amount above zero")
         if execution is not None and cost_model is not None:
             execution = replace(execution, cost_model=cost_model)
         self.execution = execution or ExecutionModel(cost_model or CostModel())
@@ -257,7 +257,7 @@ class PaperBroker:
     ) -> None:
         """Inject a flat quote (open/high/low/close all equal to ``price``)."""
         if price <= 0:
-            raise ValueError("quote price must be positive")
+            raise ValueError("quote price is not positive; pass a price above zero")
         bar: dict[str, Any] = {
             "open": float(price),
             "high": float(price),
@@ -672,7 +672,7 @@ class PaperBroker:
     ) -> dict[str, Any]:
         """Place a market or limit order and return a JSON-safe outcome."""
         if order_type not in {"market", "limit"}:
-            raise ValueError("order_type must be 'market' or 'limit'")
+            raise ValueError("order type is unknown; choose 'market' or 'limit'")
         if order_type == "limit":
             return self._place_limit(
                 order,
@@ -700,7 +700,9 @@ class PaperBroker:
         adv: float | None,
     ) -> dict[str, Any]:
         if limit is None:
-            raise ValueError("limit order requires a limit price")
+            raise ValueError(
+                "limit order is missing a limit price; set 'limit' or use a market order"
+            )
         limit_price = float(limit)
         record = self._new_order(
             order.instrument_id,
@@ -858,7 +860,7 @@ class PaperBroker:
         """Tool-facing action verb: place, cancel or flatten."""
         if action == "place":
             if symbol is None or qty is None:
-                raise ValueError("place requires symbol and qty")
+                raise ValueError("place order is missing symbol or qty; pass both")
             quantity = float(qty)
             resolved_side = side
             if resolved_side is None:
@@ -887,7 +889,9 @@ class PaperBroker:
                     "status": None if record is None else record.status,
                 }
             if symbol is None:
-                raise ValueError("cancel requires order_id or symbol")
+                raise ValueError(
+                    "cancel needs an order_id or symbol; pass one to identify the order"
+                )
             ids = [
                 record.order_id
                 for record in self._orders.values()

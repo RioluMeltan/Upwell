@@ -12,7 +12,7 @@ UTC = UTC
 def to_iso(value: datetime) -> str:
     """UTC, ISO-8601, fixed microsecond precision. One representation, everywhere."""
     if value.tzinfo is None or value.utcoffset() is None:
-        raise ValueError("datetime must be timezone-aware; Upwell stores UTC only")
+        raise ValueError("datetime has no timezone; attach a UTC or offset-aware timezone")
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
@@ -40,7 +40,9 @@ class FixedClock:
 
     def __post_init__(self) -> None:
         if self.at.tzinfo is None or self.at.utcoffset() is None:
-            raise ValueError("FixedClock requires a timezone-aware datetime")
+            raise ValueError(
+                "FixedClock received a naive datetime; pass a timezone-aware datetime (UTC is fine)"
+            )
         self.at = self.at.astimezone(UTC)
 
     def now(self) -> datetime:

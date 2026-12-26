@@ -64,7 +64,7 @@ def _parse_constraints(
             sum_to_one=bool(constraints.get("sum_to_one", True)),
         )
     else:
-        raise ConfigError("constraints must be a mapping or PortfolioConstraints")
+        raise ConfigError("constraints have the wrong type; pass a dict or PortfolioConstraints")
 
     lower = parsed.min_weight
     if lower is None:
@@ -77,14 +77,21 @@ def _parse_constraints(
     if lower <= -1.0 and not parsed.long_only and parsed.min_weight is None:
         lower = -1.0
     if not math.isfinite(lower) or not math.isfinite(upper):
-        raise ValueError("weight bounds must be finite")
+        raise ValueError(
+            "weight bounds contain NaN or infinity; pass finite lower and upper bounds"
+        )
     if lower > upper:
-        raise ValueError("min_weight cannot exceed max_weight")
+        raise ValueError("min_weight is above max_weight; swap or adjust the bounds")
     if parsed.sum_to_one:
         if n_assets * lower > 1.0 + 1e-12:
-            raise ValueError("constraints are infeasible: minimum weights sum above one")
+            raise ValueError(
+                "constraints are infeasible: minimum weights sum above one; lower min_weight values"
+            )
         if n_assets * upper < 1.0 - 1e-12:
-            raise ValueError("constraints are infeasible: maximum weights sum below one")
+            raise ValueError(
+                "constraints are infeasible: maximum weights sum below one; "
+                "raise max_weight or add assets"
+            )
     normalised = {
         "long_only": parsed.long_only,
         "min_weight": lower,
@@ -105,7 +112,7 @@ def _project(
         return numpy.clip(x, lower, upper)
     n = int(x.size)
     if n * lower > total + 1e-12 or n * upper < total - 1e-12:
-        raise ValueError("constraints are infeasible")
+        raise ValueError("constraints are infeasible; loosen the bounds or change the universe")
     if lower == upper:
         return numpy.full(n, lower, dtype=float)
     low = float(numpy.min(x - upper)) - 1.0
@@ -180,29 +187,42 @@ def _parse_returns(
                 raise ValueError(f"returns missing asset(s): {missing}")
             raw = [numpy.asarray(returns[name], dtype=float) for name in names]
         if not names:
-            raise ValueError("returns mapping is empty")
+            raise ValueError("returns mapping is empty; pass at least one asset series")
         lengths = {int(series.size) for series in raw}
         if len(lengths) != 1:
-            raise ValueError("all return series must have the same length")
+            raise ValueError(
+                "return series have different lengths; "
+                "align every series to the same observation count"
+            )
         if any(series.ndim != 1 for series in raw):
-            raise ValueError("each return series must be one-dimensional")
+            raise ValueError(
+                "a return series has more than one dimension; pass a 1-D series of returns"
+            )
         matrix = numpy.column_stack(raw)
     else:
         arr = numpy.asarray(returns, dtype=float)
         if arr.ndim == 1 and assets is not None and len(assets) == 1:
             arr = arr.reshape(-1, 1)
         if arr.ndim != 2:
-            raise ValueError("returns must be a mapping or a 2-D observations x assets array")
+            raise ValueError(
+                "returns have the wrong shape; pass a mapping or a 2-D observations x assets array"
+            )
         if assets is None:
-            raise ValueError("assets are required when returns is a matrix")
+            raise ValueError(
+                "optimize received a return matrix without asset names; "
+                "pass assets matching its columns"
+            )
         names = [str(asset) for asset in assets]
         if arr.shape[1] != len(names):
-            raise ValueError("assets length does not match the number of return columns")
+            raise ValueError(
+                "asset list length does not match the return matrix columns; "
+                "pass one asset per column"
+            )
         matrix = arr
     if matrix.shape[0] < 1:
-        raise ValueError("returns must contain at least one observation")
+        raise ValueError("returns have no observations; pass at least one return")
     if not bool(numpy.all(numpy.isfinite(matrix))):
-        raise ValueError("returns must be finite")
+        raise ValueError("returns contain NaN or infinity; clean the series before optimizing")
     return names, matrix
 
 
@@ -233,16 +253,23 @@ def _cov_matrix(
     else:
         cov = numpy.asarray(raw_cov, dtype=float)
     if cov.shape != (n, n):
-        raise ValueError("covariance matrix shape does not match assets")
+        raise ValueError(
+            "covariance shape does not match the asset count; pass an n_assets x n_assets matrix"
+        )
     if not bool(numpy.all(numpy.isfinite(cov))):
-        raise ValueError("covariance must be finite")
+        raise ValueError(
+            "covariance contains a non-finite value; remove NaN/infinity before optimizing"
+        )
     cov = 0.5 * (cov + cov.T)
     try:
         min_eig = float(numpy.min(numpy.linalg.eigvalsh(cov)))
     except Exception:  # pragma: no cover
         min_eig = 0.0
     if min_eig < -1e-8:
-        raise ValueError("covariance matrix must be positive semi-definite")
+        raise ValueError(
+            "covariance matrix is not positive semi-definite; "
+            "repair or rebuild it before optimizing"
+        )
     return cov
 
 
@@ -277,7 +304,7 @@ def _max_sharpe_weights(
     numpy: Any,
 ) -> Any:
     if total is None:
-        raise ValueError("max_sharpe requires sum_to_one=True")
+        raise ValueError("max_sharpe needs fully invested weights; set sum_to_one=True")
     n = int(expected_excess.size)
     candidates: list[Any] = []
     candidates.append(_project(numpy.full(n, total / n), lower, upper, total, numpy))
@@ -298,7 +325,10 @@ def _max_sharpe_weights(
     except Exception:  # pragma: no cover
         spectral = float(numpy.linalg.norm(cov, ord="fro"))
     if not math.isfinite(spectral) or spectral <= 0.0:
-        raise ValueError("covariance is zero; max_sharpe is undefined")
+        raise ValueError(
+            "covariance is all zeros so max_sharpe cannot be computed; "
+            "provide a non-zero covariance or use another method"
+        )
     base_step = 1.0 / spectral
 
     def sharpe_of(weights: Any) -> tuple[float, float, Any]:
@@ -354,7 +384,7 @@ def _risk_parity_weights(
     n = int(cov.shape[0])
     diagonal = numpy.diag(cov)
     if bool(numpy.any(diagonal <= 0.0)):
-        raise ValueError("risk_parity requires strictly positive variances")
+        raise ValueError("risk_parity needs positive variances; remove zero-variance assets")
     scale = 1.0 / numpy.sqrt(diagonal)
     w = scale / float(numpy.sum(scale))
     budget = numpy.full(n, 1.0 / n, dtype=float)
@@ -394,7 +424,10 @@ def _risk_parity_weights(
         if float(numpy.max(numpy.abs(step * direction))) < 1e-13:
             break
     if not bool(numpy.all(numpy.isfinite(w))) or bool(numpy.any(w <= 0.0)):
-        raise ValueError("risk_parity failed to converge to positive weights")
+        raise ValueError(
+            "risk_parity did not converge to positive weights; "
+            "relax constraints or rescale the covariance"
+        )
 
     if total is not None:
         desired = _capped_weights(w, total, lower, upper, numpy)
@@ -420,7 +453,9 @@ def _capped_weights(
         free_weight = float(numpy.sum(weights[free]))
         if not bool(numpy.any(free)) or free_weight <= 0.0:
             if float(numpy.max(numpy.abs(clipped - weights))) > 1e-10:
-                raise ValueError("constraints are infeasible for risk_parity weights")
+                raise ValueError(
+                    "constraints are infeasible for risk_parity weights; loosen the weight bounds"
+                )
             return clipped
         weights = clipped.copy()
         weights[free] = clipped[free] + (weights[free] / free_weight) * (
@@ -460,10 +495,14 @@ def _parse_views(
             if p.ndim == 1:
                 p = p.reshape(1, -1)
         if p.ndim != 2 or p.shape[1] != n:
-            raise ValueError("view loading matrix P must have shape (k, n_assets)")
+            raise ValueError(
+                "view loading matrix P has the wrong shape; pass a k x n_assets matrix"
+            )
         q = numpy.asarray(raw_q, dtype=float).reshape(-1)
         if q.size != p.shape[0]:
-            raise ValueError("views Q must have one entry per view")
+            raise ValueError(
+                "views Q length does not match the view count; pass one expected return per view"
+            )
         raw_omega = views.get("omega", views.get("Omega"))
         if raw_omega is None:
             base = p @ tau_cov @ p.T
@@ -475,12 +514,15 @@ def _parse_views(
             elif omega.ndim == 1:
                 omega = numpy.diag(omega)
         if omega.shape != (p.shape[0], p.shape[0]):
-            raise ValueError("omega must be k x k for k views")
+            raise ValueError("omega shape does not match the number of views; pass a k x k matrix")
         omega = 0.5 * (omega + omega.T)
         if not bool(numpy.all(numpy.isfinite(omega))) or bool(numpy.any(numpy.diag(omega) <= 0.0)):
-            raise ValueError("omega must be finite with positive diagonal")
+            raise ValueError(
+                "omega has a non-finite value or non-positive diagonal; "
+                "provide positive finite entries"
+            )
         if not bool(numpy.all(numpy.isfinite(p))) or not bool(numpy.all(numpy.isfinite(q))):
-            raise ValueError("views must be finite")
+            raise ValueError("views contain NaN or infinity; pass finite expected returns")
         return p, q, omega, int(p.shape[0])
 
     if isinstance(views, Mapping):
@@ -488,7 +530,7 @@ def _parse_views(
     elif isinstance(views, Sequence) and not isinstance(views, (str, bytes)):
         raw_views = list(views)
     else:
-        raise ValueError("views must be a mapping, a list of views, or a P/Q/omega mapping")
+        raise ValueError("views have the wrong shape; pass a mapping, a view list, or P/Q/omega")
     rows: list[list[float]] = []
     q_values: list[float] = []
     omega_values: list[float] = []
@@ -521,7 +563,9 @@ def _parse_views(
         elif "confidence" in view and view["confidence"] is not None:
             confidence = float(view["confidence"])
             if not 0.0 < confidence <= 1.0:
-                raise ValueError("view confidence must be in (0, 1]")
+                raise ValueError(
+                    "view confidence is outside (0, 1]; pass a value greater than 0 up to 1"
+                )
             omega_value = base_variance / confidence
         else:
             omega_value = base_variance
@@ -541,7 +585,7 @@ def _parse_views(
     q = numpy.asarray(q_values, dtype=float)
     omega = numpy.diag(numpy.asarray(omega_values, dtype=float))
     if not bool(numpy.all(numpy.isfinite(q))):
-        raise ValueError("views must be finite")
+        raise ValueError("views contain NaN or infinity; pass finite expected returns")
     return p, q, omega, int(p.shape[0])
 
 
@@ -559,7 +603,7 @@ def _black_litterman(
     market = numpy.asarray(market_weights, dtype=float)
     total = float(numpy.sum(market))
     if not math.isfinite(total) or total == 0.0:
-        raise ValueError("market_weights must sum to a non-zero value")
+        raise ValueError("market weights sum to zero; provide weights that sum to a positive value")
     market = market / total
     prior = delta * (cov @ market)
     tau_cov = tau * cov
@@ -571,7 +615,9 @@ def _black_litterman(
     try:
         adjustment = tau_cov @ p.T @ numpy.linalg.inv(middle)
     except Exception as exc:  # pragma: no cover - singular omega edge
-        raise ValueError("views omega matrix is singular") from exc
+        raise ValueError(
+            "views omega matrix is singular; make it positive and invertible or omit omega"
+        ) from exc
     posterior_mean = prior + adjustment @ (q - p @ prior)
     posterior_cov = cov + tau_cov - adjustment @ p @ tau_cov
     posterior_cov = 0.5 * (posterior_cov + posterior_cov.T)
@@ -599,11 +645,13 @@ def optimize(
     if method not in methods:
         raise ConfigError(f"unknown optimize method {method!r}; choose from {sorted(methods)}")
     if periods_per_year <= 0:
-        raise ValueError("periods_per_year must be positive")
+        raise ValueError(
+            "periods_per_year is not positive; pass 252, 365 or another positive count"
+        )
     if tau <= 0.0:
-        raise ValueError("tau must be positive")
+        raise ValueError("tau is not positive; pass a positive blending value")
     if returns is None and cov is None:
-        raise ValueError("optimize needs returns or an explicit covariance matrix")
+        raise ValueError("optimize has no inputs; pass returns or a covariance matrix")
     numpy = _numpy()
 
     matrix = None
@@ -612,10 +660,13 @@ def optimize(
         names, matrix = _parse_returns(returns, assets, numpy)
     else:
         if assets is None:
-            raise ValueError("assets are required when only cov is provided")
+            raise ValueError(
+                "optimize was given covariance without assets; "
+                "pass assets so rows and columns can be named"
+            )
         names = [str(asset) for asset in assets]
         if not names:
-            raise ValueError("assets must not be empty")
+            raise ValueError("asset list is empty; pass at least one asset name")
     n = len(names)
 
     if cov is None:
@@ -648,12 +699,14 @@ def optimize(
         weights = _solve_qp(2.0 * sample_cov, zero, lower, upper, total, numpy)
     elif method == "max_sharpe":
         if not has_mu:
-            raise ValueError("max_sharpe needs expected_returns or a returns series")
+            raise ValueError(
+                "max_sharpe has no return estimates; pass expected_returns or a returns series"
+            )
         expected_excess = mu - risk_free / periods_per_year
         weights = _max_sharpe_weights(expected_excess, sample_cov, lower, upper, total, numpy)
     elif method == "risk_parity":
         if not sum_to_one:
-            raise ValueError("risk_parity requires sum_to_one=True")
+            raise ValueError("risk_parity needs fully invested weights; set sum_to_one=True")
         weights = _risk_parity_weights(sample_cov, lower, upper, total, numpy)
     else:  # black_litterman
         if market_weights is None:
@@ -665,7 +718,7 @@ def optimize(
         p, q, omega, n_views = _parse_views(views, names, sample_cov, tau, numpy)
         delta_value = float(risk_aversion) if risk_aversion is not None else float(delta)
         if delta_value <= 0.0:
-            raise ValueError("risk_aversion/delta must be positive")
+            raise ValueError("risk_aversion/delta is not positive; pass a value above zero")
         prior, posterior_mean, posterior_cov = _black_litterman(
             sample_cov,
             market,
@@ -758,11 +811,13 @@ def rebalance(
     current net market value is used (or gross, or 1.0 when flat).
     """
     if not isinstance(weights, Mapping):
-        raise ValueError("weights must be a mapping of symbol to target weight")
+        raise ValueError("weights are not a mapping; pass {symbol: target_weight}")
     if not isinstance(positions, Mapping):
-        raise ValueError("positions must be a mapping of symbol to current quantity")
+        raise ValueError("positions have the wrong shape; pass {symbol: quantity}")
     if drift_band < 0.0 or not math.isfinite(drift_band):
-        raise ValueError("drift_band must be a non-negative finite number")
+        raise ValueError(
+            "drift_band is not a non-negative finite number; pass 0 or a positive float"
+        )
     if costs is None:
         cost_model = CostModel()
     elif isinstance(costs, CostModel):
@@ -770,7 +825,7 @@ def rebalance(
     elif isinstance(costs, Mapping):
         cost_model = CostModel.from_dict(dict(costs))
     else:
-        raise ValueError("costs must be a CostModel or a mapping")
+        raise ValueError("costs have the wrong type; pass a CostModel or a dict of cost fields")
 
     price_map = {str(key): float(value) for key, value in (prices or {}).items()}
     quantity_map: dict[str, float] = {}
@@ -802,7 +857,7 @@ def rebalance(
     else:
         initial_equity = float(equity)
     if initial_equity <= 0.0 or not math.isfinite(initial_equity):
-        raise ValueError("equity must be positive and finite")
+        raise ValueError("equity is not positive and finite; pass a positive finite account value")
 
     symbols = list(dict.fromkeys([*(str(key) for key in weights), *quantity_map.keys()]))
     trades: list[dict[str, Any]] = []

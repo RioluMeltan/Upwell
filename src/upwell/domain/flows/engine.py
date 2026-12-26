@@ -281,7 +281,9 @@ def resolve_binding(
     if not binding.startswith("$"):
         return binding
     if binding == "$":
-        raise FlowBindingError("empty binding '$'")
+        raise FlowBindingError(
+            "flow binding '$' is empty; write a path after '$' (for example, $config.costs)"
+        )
     if binding.startswith("$run."):
         path = binding[len("$run.") :]
         try:

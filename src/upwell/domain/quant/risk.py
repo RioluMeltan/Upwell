@@ -22,20 +22,22 @@ def _clean(returns: Sequence[float]) -> list[float]:
         if math.isfinite(number):
             values.append(number)
     if not values:
-        raise ValueError("returns must contain at least one finite observation")
+        raise ValueError("returns have no finite observations; pass at least one finite return")
     return values
 
 
 def _validate_confidence(confidence: float) -> float:
     value = float(confidence)
     if not math.isfinite(value) or not 0.0 < value < 1.0:
-        raise ValueError("confidence must be strictly between 0 and 1")
+        raise ValueError(
+            "confidence is outside (0, 1); pass a value greater than 0 and less than 1"
+        )
     return value
 
 
 def _validate_horizon(horizon: float) -> int:
     if not math.isfinite(horizon) or horizon < 1:
-        raise ValueError("horizon must be >= 1")
+        raise ValueError("horizon is below 1; pass an integer of at least 1")
     return int(horizon)
 
 
@@ -72,14 +74,16 @@ def var_cvar(
     conf = _validate_confidence(confidence)
     steps = _validate_horizon(float(horizon))
     if method not in {"historical", "parametric"}:
-        raise ValueError("method must be 'historical' or 'parametric'")
+        raise ValueError("risk method is unknown; choose 'historical' or 'parametric'")
     values = _clean(returns)
     mean = statistics.fmean(values)
     stdev = statistics.stdev(values) if len(values) > 1 else 0.0
 
     if method == "parametric":
         if len(values) < 2:
-            raise ValueError("parametric VaR/CVaR needs at least two observations")
+            raise ValueError(
+                "parametric VaR/CVaR needs at least two returns; add more observations"
+            )
         normal = statistics.NormalDist()
         z = normal.inv_cdf(conf)
         mu_h = mean * steps
@@ -143,7 +147,9 @@ def kelly_fraction(returns: Sequence[float], *, risk_free: float = 0.0) -> float
         return 0.0
     fraction = mean_excess / variance
     if not math.isfinite(fraction):
-        raise ValueError("kelly fraction is not finite")
+        raise ValueError(
+            "kelly fraction is not finite; check the return inputs for NaN or infinity"
+        )
     return float(fraction)
 
 
@@ -174,7 +180,7 @@ def _normalise_weights(
 ) -> dict[str, float]:
     if isinstance(weights, Mapping):
         if not weights:
-            raise ValueError("weights must not be empty")
+            raise ValueError("weights are empty; pass at least one asset weight")
         out: dict[str, float] = {}
         for symbol, value in weights.items():
             number = float(value)
@@ -183,10 +189,13 @@ def _normalise_weights(
             out[str(symbol)] = number
         return out
     if assets is None:
-        raise ValueError("assets are required when weights is a sequence")
+        raise ValueError(
+            "risk weights are positional but no asset names were given; "
+            "pass assets in the same order"
+        )
     names = [str(asset) for asset in assets]
     if len(names) != len(weights):
-        raise ValueError("weights length does not match assets")
+        raise ValueError("weights length does not match the asset list; pass one weight per asset")
     out = {}
     for name, value in zip(names, weights, strict=True):
         number = float(value)
@@ -194,7 +203,7 @@ def _normalise_weights(
             raise ValueError(f"weight for {name!r} must be finite")
         out[name] = number
     if not out:
-        raise ValueError("weights must not be empty")
+        raise ValueError("weights are empty; pass at least one asset weight")
     return out
 
 
@@ -205,11 +214,11 @@ def _normalise_betas(
     if factor_betas is None:
         return {}
     if not isinstance(factor_betas, Mapping):
-        raise ValueError("factor_betas must be an asset -> factor -> beta mapping")
+        raise ValueError("factor_betas has the wrong shape; use {asset: {factor: beta}}")
     held = set(held_assets)
     mappings = all(isinstance(value, Mapping) for value in factor_betas.values())
     if not mappings:
-        raise ValueError("factor_betas must map each asset to a mapping of factor -> beta")
+        raise ValueError("factor_betas entry is not a mapping; map each asset to {factor: beta}")
     outer_keys = set(str(key) for key in factor_betas)
     inner_keys: set[str] = set()
     for value in factor_betas.values():
@@ -220,21 +229,25 @@ def _normalise_betas(
     if transpose:
         for factor, by_asset in factor_betas.items():
             if not isinstance(by_asset, Mapping):
-                raise ValueError("factor_betas must be an asset -> factor -> beta mapping")
+                raise ValueError("factor_betas has the wrong shape; use {asset: {factor: beta}}")
             for asset, beta in by_asset.items():
                 number = float(beta)
                 if not math.isfinite(number):
-                    raise ValueError("factor betas must be finite")
+                    raise ValueError(
+                        "factor betas contain NaN or infinity; pass finite numeric exposures"
+                    )
                 out.setdefault(str(asset), {})[str(factor)] = number
     else:
         for asset, by_factor in factor_betas.items():
             if not isinstance(by_factor, Mapping):
-                raise ValueError("factor_betas must be an asset -> factor -> beta mapping")
+                raise ValueError("factor_betas has the wrong shape; use {asset: {factor: beta}}")
             row: dict[str, float] = {}
             for factor, beta in by_factor.items():
                 number = float(beta)
                 if not math.isfinite(number):
-                    raise ValueError("factor betas must be finite")
+                    raise ValueError(
+                        "factor betas contain NaN or infinity; pass finite numeric exposures"
+                    )
                 row[str(factor)] = number
             out[str(asset)] = row
     return out
@@ -294,7 +307,7 @@ def stress_test(
             rest = {key: value for key, value in item.items() if key != "name"}
             raw_scenarios.append((str(item["name"]), rest))
     else:
-        raise ValueError("scenarios must be a mapping or a sequence of scenario mappings")
+        raise ValueError("scenarios have the wrong type; pass a scenario mapping or a list of them")
 
     factors: set[str] = set()
     for by_factor in betas.values():

@@ -27,12 +27,12 @@ def monte_carlo(
     ruin: float = 0.5,
 ) -> dict[str, Any]:
     if method not in {"block_bootstrap", "iid"}:
-        raise ValueError("method must be block_bootstrap or iid")
+        raise ValueError("Monte Carlo method is unknown; choose block_bootstrap or iid")
     if int(n) < 1000:
-        raise ValueError("n must be at least 1000 for a stable distribution")
+        raise ValueError("Monte Carlo n is below 1000; use at least 1000 paths")
     data = [float(value) for value in returns]
     if not data:
-        raise ValueError("returns cannot be empty")
+        raise ValueError("returns are empty; pass at least one observation")
     rng = random.Random(seed)
     block = max(1, min(int(block), len(data)))
     terminal: list[float] = []

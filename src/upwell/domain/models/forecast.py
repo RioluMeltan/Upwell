@@ -23,10 +23,12 @@ def forecast_series(
     if model not in {"naive", "drift"}:
         raise ConfigError(f"unknown forecaster {model!r}; this build ships naive drift")
     if mode not in {"rolling", "zero_shot"}:
-        raise ConfigError("mode must be rolling or zero_shot")
+        raise ConfigError("forecast mode is unknown; choose rolling or zero_shot")
     values = [float(row[column]) for row in rows if row.get(column) is not None]
     if len(values) < 5:
-        raise ConfigError("at least five observations are needed to forecast")
+        raise ConfigError(
+            "forecast needs at least five observations; add more history before forecasting"
+        )
     steps = [values[i] - values[i - 1] for i in range(1, len(values))]
     drift = sum(steps[-60:]) / len(steps[-60:])
     point = [values[-1] + drift * step for step in range(1, horizon + 1)]

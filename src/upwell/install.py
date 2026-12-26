@@ -83,7 +83,7 @@ def _bundled_skills_source() -> Path:
         if candidate.is_dir() and any(candidate.glob(f"*/{SKILL_FILENAME}")):
             return candidate
     raise ConfigError(
-        "bundled skills not found; reinstall upwell or pass an explicit skills source"
+        "bundled skills could not be found; reinstall upwell or pass an explicit skills source"
     )
 
 

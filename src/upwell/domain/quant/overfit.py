@@ -70,7 +70,7 @@ def probability_of_backtest_overfitting(
     contiguous block has equal length.
     """
     if n_splits < 2 or n_splits % 2 != 0:
-        raise ValueError("n_splits must be an even integer of at least 2")
+        raise ValueError("n_splits must be an even integer >= 2; pass 2, 4, 8, 16 or similar")
 
     rows = _matrix(returns)
     if rows is None:

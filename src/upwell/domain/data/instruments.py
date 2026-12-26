@@ -50,9 +50,11 @@ class Alias:
 
     def __post_init__(self) -> None:
         if not self.ticker.strip():
-            raise ValueError("an alias requires a ticker")
+            raise ValueError("alias is missing a ticker; give the alias a ticker or omit it")
         if self.valid_from and self.valid_to and self.valid_from > self.valid_to:
-            raise ValueError("alias valid_from is after valid_to")
+            raise ValueError(
+                "alias valid_from is after valid_to; put the start date on or before the end date"
+            )
         object.__setattr__(self, "ticker", _normalise_ticker(self.ticker))
         if self.venue is not None:
             object.__setattr__(self, "venue", self.venue.strip().lower())
@@ -86,30 +88,47 @@ class Instrument:
         object.__setattr__(self, "aliases", tuple(self.aliases))
 
         if not self.instrument_id.strip():
-            raise ValueError("an instrument requires an instrument_id")
+            raise ValueError(
+                "instrument is missing an instrument_id; "
+                "provide one such as eq_us_SPY or cx_binance_BTC-USDT"
+            )
         if not self.venue:
-            raise ValueError("an instrument requires a venue")
+            raise ValueError("instrument is missing a venue; provide the exchange or data venue id")
 
         if self.asset_class is AssetClass.EQUITY:
             if not self.ticker or not self.ticker.strip():
-                raise ValueError("an equity instrument requires a ticker")
+                raise ValueError(
+                    "equity instrument is missing a ticker; provide a ticker such as SPY"
+                )
             object.__setattr__(self, "ticker", _normalise_ticker(self.ticker))
             if self.base or self.quote:
-                raise ValueError("an equity instrument cannot have base/quote")
+                raise ValueError(
+                    "equity instrument was given base/quote fields; "
+                    "use ticker for equities and leave base/quote empty"
+                )
             if not self.currency:
                 object.__setattr__(self, "currency", "USD")
         else:
             if not self.base or not self.base.strip():
-                raise ValueError("a crypto instrument requires a base")
+                raise ValueError(
+                    "crypto instrument is missing a base asset; provide base (for example, BTC)"
+                )
             if not self.quote or not self.quote.strip():
-                raise ValueError("a crypto instrument requires a quote")
+                raise ValueError(
+                    "crypto instrument is missing a quote asset; provide quote (for example, USD)"
+                )
             object.__setattr__(self, "base", _normalise_ticker(self.base))
             object.__setattr__(self, "quote", _normalise_ticker(self.quote))
             if self.ticker:
-                raise ValueError("a crypto instrument uses base/quote, not a ticker")
+                raise ValueError(
+                    "crypto instrument was given a ticker; use base and quote fields instead"
+                )
 
         if self.valid_from and self.valid_to and self.valid_from > self.valid_to:
-            raise ValueError("instrument valid_from is after valid_to")
+            raise ValueError(
+                "instrument valid_from is after valid_to; "
+                "put the start date on or before the end date"
+            )
 
     @classmethod
     def equity(

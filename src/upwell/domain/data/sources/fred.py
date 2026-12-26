@@ -59,7 +59,9 @@ class FredSource:
         try:
             return cast("dict[str, Any]", response.json())
         except ValueError:
-            raise ConfigError("FRED returned invalid JSON") from None
+            raise ConfigError(
+                "FRED returned invalid JSON; check your FRED_API_KEY and retry the request"
+            ) from None
 
     def _call_fetch(self, url: str, params: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -77,7 +79,7 @@ class FredSource:
         key = self.api_key or (KeyStore().get("fred", "FRED_API_KEY") or "")
         if not key.strip():
             raise ToolUnavailable(
-                "needs FRED_API_KEY — set it in Settings → Access",
+                "needs FRED_API_KEY; set it in Settings → Access or export FRED_API_KEY",
                 tool="macro",
                 requirement="fred",
                 env=("FRED_API_KEY",),
@@ -133,7 +135,7 @@ class FredSource:
         if provider.lower() != "fred":
             raise ConfigError(f"unknown macro provider {provider!r}; use fred")
         if not as_of or not str(as_of).strip():
-            raise ConfigError("macro requires as_of")
+            raise ConfigError("macro is missing as_of; pass an ISO-8601 timestamp as as_of")
         as_of_moment = as_datetime(as_of)
         vintage_moment = as_datetime(vintage) if vintage else as_of_moment
         vintage_date = vintage_moment.date().isoformat()
@@ -141,7 +143,9 @@ class FredSource:
             raise LookAheadError(f"vintage {vintage} is later than as_of {as_of}")
         ids = [str(item).strip() for item in series_ids if str(item).strip()]
         if not ids:
-            raise ConfigError("macro requires at least one series id")
+            raise ConfigError(
+                "macro received no series ids; pass at least one FRED series id such as DGS10"
+            )
         api_key = self._require_key()
 
         rows: list[dict[str, Any]] = []

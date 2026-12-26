@@ -113,9 +113,11 @@ def _compile_node(
 ) -> NameNode:
     counter[0] += 1
     if counter[0] > _MAX_NODES:
-        raise ConfigError("factor expression is too large")
+        raise ConfigError("factor expression has too many nodes; simplify it into smaller factors")
     if depth > _MAX_DEPTH:
-        raise ConfigError("factor expression is nested too deeply")
+        raise ConfigError(
+            "factor expression is nested too deeply; simplify it or split it into smaller factors"
+        )
 
     if isinstance(node, ast.Expression):
         return _compile_node(
@@ -129,15 +131,22 @@ def _compile_node(
     if isinstance(node, ast.Constant):
         value = node.value
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ConfigError("only numeric literals are allowed in a factor expression")
+            raise ConfigError(
+                "factor expression contains a non-numeric literal; use only numbers and field names"
+            )
         number = float(value)
         if not math.isfinite(number):
-            raise ConfigError("numeric literals must be finite")
+            raise ConfigError(
+                "factor expression contains NaN or infinity; use only finite numeric literals"
+            )
         return ("num", number)
 
     if isinstance(node, ast.Name):
         if not isinstance(node.ctx, ast.Load):
-            raise ConfigError("factor expressions are read-only")
+            raise ConfigError(
+                "factor expression tries to assign or mutate a name; "
+                "remove the assignment and use read-only math"
+            )
         name = node.id
         if not _NAME_RE.fullmatch(name) or name.startswith("_") or "__" in name:
             raise ConfigError(f"invalid field name in factor expression: {name!r}")
@@ -166,7 +175,9 @@ def _compile_node(
                 known_fields=known_fields,
                 found_fields=found_fields,
             )
-        raise ConfigError("unsupported unary operator in factor expression")
+        raise ConfigError(
+            "factor expression uses an unsupported unary operator; use unary minus only"
+        )
 
     if isinstance(node, ast.BinOp):
         operators: dict[type[ast.operator], str] = {
@@ -177,7 +188,7 @@ def _compile_node(
         }
         op = operators.get(type(node.op))
         if op is None:
-            raise ConfigError("unsupported operator in factor expression; use + - * /")
+            raise ConfigError("factor expression uses an unsupported operator; use +, -, * or /")
         left = _compile_node(
             node.left,
             depth=depth + 1,
@@ -196,9 +207,14 @@ def _compile_node(
 
     if isinstance(node, ast.Call):
         if node.keywords:
-            raise ConfigError("keyword arguments are not allowed in factor functions")
+            raise ConfigError(
+                "factor function got keyword arguments; pass arguments positionally instead"
+            )
         if not isinstance(node.func, ast.Name):
-            raise ConfigError("only whitelisted function calls are allowed")
+            raise ConfigError(
+                "factor expression calls a function outside the whitelist; "
+                "use the documented factor functions"
+            )
         fname = node.func.id
         spec = _FUNCTIONS.get(fname)
         if spec is None:
@@ -238,7 +254,9 @@ def _render(node: NameNode) -> str:
         args = node[2]
         assert isinstance(args, tuple)
         return f"{node[1]}({', '.join(_render(arg) for arg in args)})"
-    raise ConfigError("malformed compiled factor")
+    raise ConfigError(
+        "compiled factor definition is malformed; recompile the factor from its expression"
+    )
 
 
 def compile_factor(
@@ -246,9 +264,11 @@ def compile_factor(
 ) -> Factor:
     """Validate and compile an expression without registering it."""
     if not isinstance(expr, str) or not expr.strip():
-        raise ConfigError("factor expression must be a non-empty string")
+        raise ConfigError("factor expression is empty; pass a non-empty factor expression string")
     if len(expr) > _MAX_EXPR_LENGTH:
-        raise ConfigError("factor expression is too long")
+        raise ConfigError(
+            "factor expression exceeds the length limit; shorten it into smaller factors"
+        )
     try:
         tree = ast.parse(expr, mode="eval")
     except SyntaxError as exc:
@@ -283,7 +303,9 @@ def define_factor(
 ) -> Factor:
     """Define (and register) a named factor. Idempotent for identical definitions."""
     if not isinstance(name, str) or not _FACTOR_NAME_RE.fullmatch(name):
-        raise ConfigError("factor name must be an identifier starting with a letter")
+        raise ConfigError(
+            "factor name is invalid; use a letter followed by letters, digits or underscores"
+        )
     compiled = compile_factor(expr, name=name, fields=fields)
     existing = _REGISTRY.get(name)
     if existing is not None:
@@ -345,7 +367,7 @@ def _normalise_panel(
 ) -> tuple[dict[str, Any], list[Any] | None]:
     numpy = _numpy()
     if not isinstance(panel, Mapping):
-        raise ConfigError("panel must be a mapping of field names to 2-D arrays")
+        raise ConfigError("panel is not a mapping; pass {field_name: 2-D array}")
     panel_dates: Any = dates
     if "fields" in panel and isinstance(panel["fields"], Mapping):
         raw_fields = dict(panel["fields"])
@@ -362,7 +384,7 @@ def _normalise_panel(
                 continue
             raw_fields[key] = value
     if not raw_fields:
-        raise ConfigError("panel has no fields")
+        raise ConfigError("panel contains no fields; pass at least one field array")
     arrays: dict[str, Any] = {}
     shape: tuple[int, int] | None = None
     for field, values in raw_fields.items():
@@ -376,15 +398,18 @@ def _normalise_panel(
         if shape is None:
             shape = (int(arr.shape[0]), int(arr.shape[1]))
         elif (int(arr.shape[0]), int(arr.shape[1])) != shape:
-            raise ConfigError("all panel fields must share the same shape")
+            raise ConfigError(
+                "panel fields have different shapes; "
+                "make every field the same dates x instruments grid"
+            )
         arrays[field] = arr
     if shape is not None and (shape[0] < 1 or shape[1] < 1):
-        raise ConfigError("panel must have at least one date and one instrument")
+        raise ConfigError("panel is empty; provide at least one date and one instrument")
     date_list: list[Any] | None = None
     if panel_dates is not None:
         date_list = list(panel_dates)
         if shape is not None and len(date_list) != shape[0]:
-            raise ConfigError("panel dates must have one entry per date row")
+            raise ConfigError("panel dates length does not match rows; provide one date per row")
     return arrays, date_list
 
 
@@ -554,7 +579,9 @@ def _eval_ir(node: NameNode, env: Mapping[str, Any], numpy: Any) -> Any:
             if fname == "max":
                 return numpy.maximum(values[0], values[1])
         raise ConfigError(f"unknown function in factor expression: {fname!r}")
-    raise ConfigError("malformed compiled factor")
+    raise ConfigError(
+        "compiled factor definition is malformed; recompile the factor from its expression"
+    )
 
 
 def _evaluate_array(
@@ -603,7 +630,9 @@ def _filter_as_of(
     if as_of is None:
         return arrays, dates
     if dates is None:
-        raise ConfigError("as_of filtering requires panel dates")
+        raise ConfigError(
+            "as_of filtering needs panel dates; pass dates alongside the panel or omit as_of"
+        )
     cutoff = _parse_ts(as_of)
     keep = [index for index, value in enumerate(dates) if _parse_ts(value) <= cutoff]
     if not keep:
@@ -617,7 +646,7 @@ def _filter_as_of(
 
 def _forward_returns_from_fields(fields: Mapping[str, Any], horizon: int, numpy: Any) -> Any | None:
     if horizon < 1:
-        raise ConfigError("horizon must be >= 1")
+        raise ConfigError("horizon is below 1; pass an integer of at least 1")
     if "close" in fields:
         close = numpy.asarray(fields["close"], dtype=float)
         out = numpy.full(close.shape, numpy.nan, dtype=float)
@@ -737,7 +766,7 @@ def _newey_west_t(
         lag_count = max(0, min(default_lags, n - 1))
     else:
         if lags < 0:
-            raise ConfigError("hac_lags must be >= 0")
+            raise ConfigError("hac_lags is negative; pass 0 or a positive lag count")
         lag_count = min(int(lags), max(0, n - 1))
     if n < 2:
         return None, None, lag_count, None, None
@@ -813,7 +842,9 @@ def factor_correlation(
     values_a, arrays, date_list, numpy = _evaluate_array(resolved_a, panel, dates=dates)
     values_b, _, _, _ = _evaluate_array(resolved_b, panel, dates=date_list)
     if values_a.shape != values_b.shape or arrays is None:
-        raise ConfigError("factors must share a panel shape")
+        raise ConfigError(
+            "factors evaluate on different panel shapes; pass panels with identical dimensions"
+        )
     correlations: list[float] = []
     for t in range(values_a.shape[0]):
         mask = numpy.isfinite(values_a[t]) & numpy.isfinite(values_b[t])
@@ -850,11 +881,13 @@ def factor_eval(
 ) -> dict[str, Any]:
     """Evaluate a factor cross-sectionally: IC, RankIC, ICIR, HAC t, decay, turnover."""
     if horizon < 1:
-        raise ConfigError("horizon must be >= 1")
+        raise ConfigError("horizon is below 1; pass an integer of at least 1")
     if groups < 2:
-        raise ConfigError("groups must be >= 2")
+        raise ConfigError("groups is below 2; use at least two quantile groups")
     if periods_per_year <= 0:
-        raise ConfigError("periods_per_year must be positive")
+        raise ConfigError(
+            "periods_per_year is not positive; pass 252, 365 or another positive count"
+        )
     resolved = resolve_factor(factor)
     arrays, date_list = _normalise_panel(panel, dates=dates)
     missing = [field for field in resolved.fields if field not in arrays]
@@ -875,12 +908,15 @@ def factor_eval(
     if forward_returns is not None:
         forward = numpy.asarray(forward_returns, dtype=float)
         if forward.shape != shape:
-            raise ConfigError("forward_returns must match the panel's dates x instruments shape")
+            raise ConfigError(
+                "forward_returns shape does not match the panel; pass a dates x instruments array"
+            )
     else:
         forward = _forward_returns_from_fields(arrays, horizon, numpy)
         if forward is None:
             raise ConfigError(
-                "factor_eval needs forward_returns or a panel field named 'close' or 'returns'"
+                "factor_eval has no forward returns; "
+                "pass forward_returns or include 'close' or 'returns' in the panel"
             )
 
     series = _ic_series(values, forward, numpy)

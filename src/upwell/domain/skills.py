@@ -456,20 +456,28 @@ def parse_frontmatter(text: str) -> tuple[dict[str, Any], str, int]:
     """Split ``---`` frontmatter from a SKILL.md body using stdlib only."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
-        raise SkillFormatError("SKILL.md must start with a '---' frontmatter block")
+        raise SkillFormatError(
+            "SKILL.md does not start with frontmatter; "
+            "begin the file with '---' and a metadata block"
+        )
     closing: int | None = None
     for index in range(1, len(lines)):
         if lines[index].strip() == "---":
             closing = index
             break
     if closing is None:
-        raise SkillFormatError("SKILL.md frontmatter has no closing '---'")
+        raise SkillFormatError(
+            "SKILL.md frontmatter has no closing '---'; "
+            "add the closing delimiter after the metadata"
+        )
     tokens = _tokenise_yaml(lines[1:closing])
     if not tokens:
-        raise SkillFormatError("SKILL.md frontmatter is empty")
+        raise SkillFormatError(
+            "SKILL.md frontmatter is empty; add name, description, version and gates"
+        )
     parsed, consumed = _parse_block(tokens, 0, tokens[0][0])
     if not isinstance(parsed, Mapping):
-        raise SkillFormatError("SKILL.md frontmatter must be a mapping")
+        raise SkillFormatError("SKILL.md frontmatter is not a mapping; use 'key: value' lines")
     if consumed < len(tokens):
         raise SkillFormatError(f"could not parse frontmatter line {tokens[consumed][1]!r}")
     body_lines = lines[closing + 1 :]
@@ -491,7 +499,9 @@ def _parse_requires(raw: Any) -> Requires:
     if raw is None:
         return Requires()
     if not isinstance(raw, Mapping):
-        raise SkillFormatError("skill 'requires' must be a mapping")
+        raise SkillFormatError(
+            "skill requires field is not a mapping; use tools/asset_classes/extras lists"
+        )
     return Requires(
         tools=_as_tuple(raw.get("tools"), field="requires.tools"),
         asset_classes=_as_tuple(raw.get("asset_classes"), field="requires.asset_classes"),

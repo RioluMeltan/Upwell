@@ -57,7 +57,7 @@ class Phase4Mixin:
             return {**result, **self._phase4_report("memory_recall", result)}
         if action == "adjudicate":
             if not claim_id or not status:
-                raise ConfigError("memory adjudicate requires claim_id and status")
+                raise ConfigError("memory adjudicate is missing claim_id or status; pass both")
             record = mem.adjudicate(
                 self.root,
                 claim_id,
@@ -69,14 +69,16 @@ class Phase4Mixin:
             return {**record, **self._phase4_report("memory_adjudicate", record)}
         if action == "forget":
             if not claim_id:
-                raise ConfigError("memory forget requires claim_id")
+                raise ConfigError("memory forget is missing claim_id; pass the claim to forget")
             record = mem.forget(self.root, claim_id, reason, clock=self.clock)
             return {**record, **self._phase4_report("memory_forget", record)}
         if action == "verify":
             check = mem.verify(self.root)
             data = check.to_dict() if hasattr(check, "to_dict") else {"ok": bool(check)}
             return {**data, **self._phase4_report("memory_verify", data)}
-        raise ConfigError("memory action must be remember|recall|adjudicate|forget|verify")
+        raise ConfigError(
+            "memory action is unknown; choose remember, recall, adjudicate, forget or verify"
+        )
 
     def records_verify(self) -> dict[str, Any]:
         return self.memory(action="verify")
@@ -99,13 +101,13 @@ class Phase4Mixin:
             data = {"skills": skills.search(query or name or "", self.root, limit=limit)}
         elif action == "load":
             if not name:
-                raise ConfigError("skill load requires name")
+                raise ConfigError("skill load is missing a name; pass the skill name to load")
             loaded = skills.load(name, self.root)
             data = loaded.to_dict() if hasattr(loaded, "to_dict") else {"skill": loaded}
         elif action == "check":
             data = skills.check(self.root)
         else:
-            raise ConfigError("skill action must be list|search|load|check")
+            raise ConfigError("skill action is unknown; choose list, search, load or check")
         return {**data, **self._phase4_report(f"skill_{action}", data)}
 
     # -- flows ------------------------------------------------------------
@@ -166,14 +168,16 @@ class Phase4Mixin:
             data = run.to_dict() if hasattr(run, "to_dict") else {"run": run}
         elif action == "compile":
             if not run_id:
-                raise ConfigError("flow compile requires run_id")
+                raise ConfigError(
+                    "flow compile is missing run_id; pass the run to compile into a flow"
+                )
             record = self.ledger.get(run_id).to_dict()
             compiled = flows.compile_from_run(
                 record, tools=self._flow_tools(), config=self.config.as_dict()
             )
             data = compiled.to_dict() if hasattr(compiled, "to_dict") else {"compiled": compiled}
         else:
-            raise ConfigError("flow action must be run|save|validate|compile|list")
+            raise ConfigError("flow action is unknown; choose run, save, validate, compile or list")
         return {**data, **self._phase4_report(f"flow_{action}", data)}
 
     # -- debate -----------------------------------------------------------
@@ -226,17 +230,19 @@ class Phase4Mixin:
         action = action.lower()
         if action == "define":
             if not name or not expr:
-                raise ConfigError("factors define requires name and expr")
+                raise ConfigError(
+                    "factors define is missing name or expr; pass both to define a factor"
+                )
             factor = factors.define_factor(name, expr)
             data: dict[str, Any] = factor.to_dict()
         elif action == "show":
             if not name:
-                raise ConfigError("factors show requires name")
+                raise ConfigError("factors show is missing a factor name; pass name or factor_id")
             data = {"factor": factors.show_factor(name)}
         elif action == "list":
             data = {"factors": factors.list_factors()}
         else:
-            raise ConfigError("factors action must be define|list|show")
+            raise ConfigError("factors action is unknown; choose define, list or show")
         return {**data, **self._phase4_report(f"factors_{action}", data)}
 
     def factor_eval(
@@ -315,7 +321,9 @@ class Phase4Mixin:
                 column = "return" if rows and "return" in rows[0] else "close"
                 returns = [float(row[column]) for row in rows]
             else:
-                raise ConfigError("risk requires returns in the portfolio payload")
+                raise ConfigError(
+                    "risk request has no returns; include a returns field in the portfolio payload"
+                )
         what = what.lower()
         if what in {"var", "cvar"}:
             data = risk_mod.var_cvar(
@@ -331,7 +339,7 @@ class Phase4Mixin:
             scenarios = portfolio.get("scenarios", {}) if isinstance(portfolio, dict) else {}
             data = risk_mod.stress_test(weights, scenarios)
         else:
-            raise ConfigError("risk what must be var|cvar|kelly|stress")
+            raise ConfigError("risk metric is unknown; choose var, cvar, kelly or stress")
         data["as_of"] = as_of
         return {**data, **self._phase4_report(f"risk_{what}", data)}
 
@@ -347,7 +355,10 @@ class Phase4Mixin:
         if not run_id:
             runs = [run for run in self.ledger.list() if run.status == "ok"]
             if not runs:
-                raise ConfigError("monte_carlo needs a finished run")
+                raise ConfigError(
+                    "monte_carlo needs a completed run with returns; "
+                    "finish a run or pass its run_id"
+                )
             run_id = runs[-1].run_id
         store, artifact = None, None
         for candidate in reversed(self.ledger.list()):
@@ -410,7 +421,7 @@ class Phase4Mixin:
         action = action.lower()
         if action == "place":
             if not symbol:
-                raise ConfigError("order place requires symbol")
+                raise ConfigError("order place is missing symbol; pass the instrument symbol")
             instrument_id, bar = self._quote_for(symbol)
             if bar is not None:
                 broker.set_bar(instrument_id, bar, adv=float(bar.get("volume") or 0.0) or None)
@@ -432,7 +443,7 @@ class Phase4Mixin:
                 broker.set_bar(instrument_id, bar, adv=float(bar.get("volume") or 0.0) or None)
             result = broker.order("flatten", instrument_id if symbol else None, ts=self.clock.iso())
         else:
-            raise ConfigError("order action must be place|cancel|flatten")
+            raise ConfigError("order action is unknown; choose place, cancel or flatten")
         return {**result, **self._phase4_report("order", result)}
 
     def account(self, what: str = "positions") -> dict[str, Any]:
@@ -448,15 +459,19 @@ class Phase4Mixin:
         max_workers: int = 4,
     ) -> dict[str, Any]:
         if not tasks:
-            raise ConfigError("delegate needs at least one task")
+            raise ConfigError("delegate received no tasks; pass at least one task mapping")
         admitted = tasks[: max(1, int(max_workers))]
 
         def run_task(task: dict[str, Any]) -> dict[str, Any]:
             if task.get("delegate") or task.get("tasks"):
-                raise UpwellError("delegation depth is capped at 1; workers cannot delegate")
+                raise UpwellError(
+                    "delegation depth is already 1; let the worker finish without delegating again"
+                )
             tool = task.get("tool")
             if not tool:
-                raise ConfigError("delegate tasks must name a tool")
+                raise ConfigError(
+                    "delegate task is missing a tool name; add a 'tool' field to each task"
+                )
             handler = getattr(self, str(tool), None)
             if handler is None:
                 raise ConfigError(f"unknown worker tool: {tool}")

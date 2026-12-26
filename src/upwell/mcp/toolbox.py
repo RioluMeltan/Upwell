@@ -90,19 +90,19 @@ class Toolbox(Phase4Mixin):
     @property
     def run(self) -> Run:
         if self._run is None:
-            raise ConfigError("no run is open; call open_run() first")
+            raise ConfigError("no run is open; call open_run() before using the toolbox")
         return self._run
 
     @property
     def store(self) -> ArtifactStore:
         if self._store is None:
-            raise ConfigError("no run is open; call open_run() first")
+            raise ConfigError("no run is open; call open_run() before using the toolbox")
         return self._store
 
     @property
     def source(self) -> FixtureSource:
         if self._source is None:
-            raise ConfigError("no run is open; call open_run() first")
+            raise ConfigError("no run is open; call open_run() before using the toolbox")
         return self._source
 
     def open_run(self, task: str | None = None, *, run_id: str | None = None) -> Run:
@@ -223,7 +223,7 @@ class Toolbox(Phase4Mixin):
         as_of: str | None = None,
     ) -> dict[str, Any]:
         if not as_of:
-            raise ConfigError("macro requires as_of")
+            raise ConfigError("macro is missing as_of; pass an ISO-8601 timestamp as as_of")
         ids = [series_ids] if isinstance(series_ids, str) else list(series_ids)
         values, _source = resolve_credential("fred", root=self.root, config=self.config)
         api_key = values.get("FRED_API_KEY") if values else None
@@ -255,9 +255,11 @@ class Toolbox(Phase4Mixin):
     ) -> dict[str, Any]:
         target = identifier or ticker or cik
         if not target:
-            raise ConfigError("filings requires a ticker or CIK")
+            raise ConfigError(
+                "filings is missing an identifier; pass a ticker such as AAPL or a numeric CIK"
+            )
         if not as_of:
-            raise ConfigError("filings requires as_of")
+            raise ConfigError("filings is missing as_of; pass an ISO-8601 timestamp as as_of")
         values, _source = resolve_credential("sec-ua", root=self.root, config=self.config)
         user_agent = values.get("SEC_USER_AGENT", "") if values else ""
         source = EdgarSource(
@@ -318,7 +320,9 @@ class Toolbox(Phase4Mixin):
             return 365
         if classes == {AssetClass.EQUITY}:
             return 252
-        raise ValueError("a backtest cannot mix asset classes; split by class")
+        raise ValueError(
+            "backtest input mixes asset classes; run equities and crypto in separate backtests"
+        )
 
     def _cost_model(self, costs: dict[str, Any] | CostModel | None) -> CostModel:
         if isinstance(costs, CostModel):
@@ -410,7 +414,7 @@ class Toolbox(Phase4Mixin):
         seed: int | None = None,
     ) -> dict[str, Any]:
         if engine not in {"vector", "event"}:
-            raise ValueError("engine must be 'vector' or 'event'")
+            raise ValueError("engine name is unknown; choose 'vector' or 'event'")
         source_store, bars_artifact = self._find(data)
         rows = read_table_rows(source_store, bars_artifact)
         if not rows:
@@ -422,7 +426,10 @@ class Toolbox(Phase4Mixin):
         if strategy == "news_signal":
             scores_id = (params or {}).get("scores")
             if not scores_id:
-                raise ValueError("news_signal requires params['scores'] (a sentiment artifact id)")
+                raise ValueError(
+                    "news_signal is missing params['scores']; "
+                    "pass a sentiment artifact id as params['scores']"
+                )
             score_store, score_artifact = self._find(str(scores_id))
             scores = read_table_rows(score_store, score_artifact)
             options = dict(params or {})
@@ -816,7 +823,7 @@ class Toolbox(Phase4Mixin):
             raise ValueError(f"artifact {data} contains no rows")
         features = list(features)
         if not features:
-            raise ConfigError("fit requires at least one feature")
+            raise ConfigError("fit received no features; pass at least one feature column name")
         options = dict(params or {})
         seed_value = int(seed if seed is not None else self.config.get("demo.seed"))
         fitted = fit_ridge(
@@ -939,7 +946,7 @@ class Toolbox(Phase4Mixin):
         timeout_s: int = 60,
     ) -> dict[str, Any]:
         if lang not in {"python", "shell"}:
-            raise ValueError("lang must be 'python' or 'shell'")
+            raise ValueError("lang is unknown; choose 'python' or 'shell'")
         scratch = self.root / "runs" / self.run.run_id / "scratch"
         scratch.mkdir(parents=True, exist_ok=True)
         before = {path.name for path in scratch.iterdir()}

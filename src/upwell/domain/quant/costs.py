@@ -43,7 +43,7 @@ class CostModel:
         adv: float | None = None,
     ) -> float:
         if side not in {"buy", "sell"}:
-            raise ValueError("side must be 'buy' or 'sell'")
+            raise ValueError("trade side is unknown; choose 'buy' or 'sell'")
         total = self.commission_bps + self.spread_bps / 2.0
         participation = notional / adv if adv and adv > 0 else 0.0
         if self.slippage == "fixed_bps":

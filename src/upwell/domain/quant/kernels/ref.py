@@ -16,7 +16,7 @@ def rolling_mean_std(
     window is non-finite, that window's mean and std are NaN.
     """
     if window < 1:
-        raise ValueError("window must be >= 1")
+        raise ValueError("window is below 1; pass an integer of at least 1")
     count = len(x)
     means = [math.nan] * count
     stds = [math.nan] * count

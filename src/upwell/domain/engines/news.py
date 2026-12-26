@@ -50,7 +50,7 @@ def news_backtest(
     freq: str = "1d",
 ) -> Result:
     if not bars:
-        raise ValueError("news backtest requires bars")
+        raise ValueError("news backtest received no bars; pass a bars artifact")
     model = costs or CostModel()
     by_instrument: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     dates_set: set[str] = set()

@@ -32,7 +32,7 @@ def fit_ridge(
 ) -> dict[str, Any]:
     numpy = require("numpy", extra="data")
     if not rows:
-        raise ContractError("no rows to fit")
+        raise ContractError("fit received no rows; pass a non-empty table artifact")
     missing = [name for name in (*features, target) if name not in rows[0]]
     if missing:
         raise ContractError(f"columns missing from data: {missing}")

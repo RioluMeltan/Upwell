@@ -35,7 +35,11 @@ def _langgraph() -> tuple[Any, Any, Any, Any]:
         from langgraph.graph import END, START, StateGraph
         from langgraph.types import Send
     except ModuleNotFoundError as exc:  # pragma: no cover - exercised only without the extra
-        raise OptionalDependencyError("langgraph", extra="agent") from exc
+        raise OptionalDependencyError(
+            "the LangGraph agent dependency is missing; "
+            'install the agent extra with `uv tool install "upwell[agent]"`',
+            extra="agent",
+        ) from exc
     return START, END, StateGraph, Send
 
 
@@ -119,7 +123,9 @@ class Agent:
             payload={"goal": task.get("goal", "")},
         )
         if task.get("delegate") or task.get("tasks"):
-            raise UpwellError("delegation depth is capped at 1; workers cannot delegate")
+            raise UpwellError(
+                "delegation depth is already 1; let the worker finish without delegating again"
+            )
         tool = task.get("tool")
         if tool:
             handler = getattr(self.toolbox, str(tool), None)

@@ -16,7 +16,9 @@ def _entropy(entropy: str | None) -> str:
         return secrets.token_hex(3)
     value = entropy.lower()
     if not _HEX.fullmatch(value):
-        raise ValueError("entropy must be at least four hexadecimal characters")
+        raise ValueError(
+            "entropy suffix is too short; provide at least four hexadecimal characters"
+        )
     return value
 
 
@@ -25,7 +27,7 @@ def _stamp(now: datetime | None, clock: Clock | None) -> str:
     if moment is None:
         moment = (clock or SystemClock()).now()
     if moment.tzinfo is None or moment.utcoffset() is None:
-        raise ValueError("datetime must be timezone-aware; Upwell stores UTC only")
+        raise ValueError("datetime has no timezone; attach a UTC or offset-aware timezone")
     return moment.astimezone(UTC).strftime("%Y%m%dT%H%M%S")
 
 

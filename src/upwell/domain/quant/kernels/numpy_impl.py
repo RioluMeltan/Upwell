@@ -10,10 +10,12 @@ from upwell._optional import require
 def rolling_mean_std(x: Any, window: int) -> tuple[Any, Any]:
     numpy = require("numpy", extra="data")
     if window < 1:
-        raise ValueError("window must be >= 1")
+        raise ValueError("window is below 1; pass an integer of at least 1")
     values = numpy.ascontiguousarray(x, dtype=numpy.float64)
     if values.ndim != 1:
-        raise ValueError("x must be a contiguous 1-D float64 array")
+        raise ValueError(
+            "kernel input has the wrong shape or dtype; pass a contiguous 1-D float64 array"
+        )
     count = int(values.size)
     means = numpy.full(count, numpy.nan, dtype=numpy.float64)
     stds = numpy.full(count, numpy.nan, dtype=numpy.float64)

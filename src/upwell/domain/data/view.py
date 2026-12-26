@@ -41,7 +41,7 @@ class MarketDataSource(Protocol):
 def as_datetime(value: date | datetime | str) -> datetime:
     if isinstance(value, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("as_of must be timezone-aware; Upwell stores UTC only")
+            raise ValueError("as_of has no timezone; pass a UTC or offset-aware ISO timestamp")
         return value.astimezone(UTC)
     if isinstance(value, date):
         return datetime(value.year, value.month, value.day, tzinfo=UTC)
@@ -56,7 +56,7 @@ def as_datetime(value: date | datetime | str) -> datetime:
         text = f"{text[:-1]}+00:00"
     parsed = datetime.fromisoformat(text)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ValueError("datetime must be timezone-aware; Upwell stores UTC only")
+        raise ValueError("datetime has no timezone; attach a UTC or offset-aware timezone")
     return parsed.astimezone(UTC)
 
 

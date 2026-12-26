@@ -72,16 +72,16 @@ def _check_kind(kind: str) -> RecordKind:
 
 def _normalise_evidence(evidence: Sequence[str] | None) -> list[str]:
     if evidence is None or isinstance(evidence, (str, bytes, bytearray)):
-        raise RecordError("evidence must be a non-empty list of artifact ids")
+        raise RecordError("evidence is empty; add at least one artifact id")
     items = list(evidence)
     if not items:
-        raise RecordError(
-            "no record without evidence: evidence must contain at least one artifact id"
-        )
+        raise RecordError("evidence is empty; cite at least one artifact id")
     result: list[str] = []
     for item in items:
         if not isinstance(item, str) or not item.strip():
-            raise RecordError("evidence entries must be non-empty artifact id strings")
+            raise RecordError(
+                "evidence contains an empty or non-string entry; use non-empty artifact id strings"
+            )
         result.append(item.strip())
     return result
 
@@ -90,7 +90,7 @@ def _normalise_body(body: Mapping[str, Any] | None) -> dict[str, Any]:
     if body is None:
         return {}
     if not isinstance(body, Mapping):
-        raise RecordError("record body must be a mapping")
+        raise RecordError("record body is not a mapping; pass a dict of body fields")
     result = dict(body)
     try:
         hash_value(result)
@@ -110,10 +110,10 @@ def normalise_scope(
     result: dict[str, Any] = {}
     if scope is not None:
         if not isinstance(scope, Mapping):
-            raise RecordError("scope must be a mapping")
+            raise RecordError("record scope is not a mapping; pass a dict of scope fields")
         for key, value in scope.items():
             if not isinstance(key, str):
-                raise RecordError("scope keys must be strings")
+                raise RecordError("record scope has a non-string key; use string keys only")
             result[key] = value
     for key, value in (("run_id", run_id), ("agent_id", agent_id), ("node_id", node_id)):
         if value is not None:
@@ -126,7 +126,9 @@ def _normalise_created(created: str | datetime | None, clock: Clock | None) -> s
         return to_iso(created)
     if created is not None:
         if not isinstance(created, str) or not created.strip():
-            raise RecordError("created must be an ISO timestamp string")
+            raise RecordError(
+                "record created field is not an ISO timestamp; pass an ISO-8601 string"
+            )
         return created
     return to_iso((clock or SystemClock()).now())
 
@@ -135,7 +137,7 @@ def _validate_prev_hash(prev_hash: str | None) -> str | None:
     if prev_hash is None:
         return None
     if not isinstance(prev_hash, str) or not prev_hash.strip():
-        raise RecordError("prev_hash must be a non-empty string or None")
+        raise RecordError("prev_hash is invalid; pass a non-empty record hash or None")
     return prev_hash
 
 
@@ -169,7 +171,7 @@ class Record:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Record:
         if not isinstance(data, Mapping):
-            raise RecordError("record must be a mapping")
+            raise RecordError("record is not a mapping; pass a record dict")
         missing = sorted(key for key in _ENVELOPE_KEYS if key not in data)
         if missing:
             raise RecordError(f"record envelope missing {missing[0]!r}")
@@ -181,28 +183,30 @@ class Record:
             raise RecordError(f"unsupported record schema {schema!r}; expected {RECORD_SCHEMA!r}")
         identifier = data["id"]
         if not isinstance(identifier, str) or not identifier.strip():
-            raise RecordError("record id must be a non-empty string")
+            raise RecordError("record id is empty or not a string; provide a non-empty id")
         kind = _check_kind(str(data["kind"]))
         scope_raw = data["scope"]
         if not isinstance(scope_raw, Mapping):
-            raise RecordError("record scope must be a mapping")
+            raise RecordError("record scope is not a mapping; pass a dict of scope fields")
         scope = normalise_scope(scope_raw)
         evidence_raw = data["evidence"]
         if not isinstance(evidence_raw, Sequence) or isinstance(
             evidence_raw, (str, bytes, bytearray)
         ):
-            raise RecordError("record evidence must be a list of artifact ids")
+            raise RecordError("record evidence is not a list; pass artifact ids as a list")
         evidence = _normalise_evidence(evidence_raw)
         body = _normalise_body(data["body"] if isinstance(data["body"], Mapping) else None)
         if not isinstance(data["body"], Mapping):
-            raise RecordError("record body must be a mapping")
+            raise RecordError("record body is not a mapping; pass a dict of body fields")
         prev_hash = _validate_prev_hash(cast(str | None, data["prev_hash"]))
         record_hash = data["hash"]
         if not isinstance(record_hash, str) or not record_hash.strip():
-            raise RecordError("record hash must be a non-empty string")
+            raise RecordError("record hash is empty or not a string; provide the stored hash")
         created = data["created"]
         if not isinstance(created, str) or not created.strip():
-            raise RecordError("record created must be an ISO timestamp string")
+            raise RecordError(
+                "record created field is not an ISO timestamp; use an ISO-8601 string"
+            )
         return cls(
             schema=RECORD_SCHEMA,
             id=identifier,
@@ -222,7 +226,7 @@ def _payload(record: Record | Mapping[str, Any]) -> dict[str, Any]:
     elif isinstance(record, Mapping):
         data = dict(record)
     else:
-        raise RecordError("record must be a Record or mapping")
+        raise RecordError("record is neither a Record nor a mapping; pass one of those")
     data.pop("hash", None)
     # Hash exactly the canonical envelope fields so stray keys cannot change meaning.
     return {key: data.get(key) for key in _ENVELOPE_KEYS if key != "hash"}
@@ -263,7 +267,7 @@ def create_record(
         moment = created if isinstance(created, datetime) else None
         identifier = new_record_id(now=moment, entropy=None)
     if not isinstance(identifier, str) or not identifier.strip():
-        raise RecordError("record id must be a non-empty string")
+        raise RecordError("record id is empty or not a string; provide a non-empty id")
     envelope: dict[str, Any] = {
         "schema": RECORD_SCHEMA,
         "id": identifier.strip(),
@@ -308,10 +312,10 @@ def supersede_record(
     as ``prev_hash`` instead.
     """
     if not isinstance(previous, Record):
-        raise RecordError("previous must be a Record")
+        raise RecordError("previous value is not a Record; pass a Record before superseding it")
     patch = dict(body) if body is not None else {}
     if not isinstance(body, Mapping) and body is not None:
-        raise RecordError("body patch must be a mapping")
+        raise RecordError("record body patch is not a mapping; pass a dict of fields to update")
     merged_body = dict(previous.body)
     merged_body.update(patch)
     merged_body["version"] = version_of(previous) + 1

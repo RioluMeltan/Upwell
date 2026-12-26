@@ -98,7 +98,9 @@ class EdgarSource:
         try:
             return cast("dict[str, Any]", response.json())
         except ValueError:
-            raise ConfigError("SEC returned invalid JSON") from None
+            raise ConfigError(
+                "SEC returned invalid JSON; retry later or check SEC_USER_AGENT"
+            ) from None
 
     def _call_fetch(
         self,
@@ -129,7 +131,7 @@ class EdgarSource:
                 self.user_agent = ""
         if not self.user_agent:
             raise ToolUnavailable(
-                "needs SEC_USER_AGENT — set it in Settings → Access",
+                "needs SEC_USER_AGENT; set it in Settings → Access or export SEC_USER_AGENT",
                 tool="filings",
                 requirement="sec-ua",
                 env=("SEC_USER_AGENT",),
@@ -251,7 +253,7 @@ class EdgarSource:
         as_of: str,
     ) -> Artifact:
         if not as_of or not str(as_of).strip():
-            raise ConfigError("filings requires as_of")
+            raise ConfigError("filings is missing as_of; pass an ISO-8601 timestamp as as_of")
         user_agent = self._ensure_user_agent()
         cik = self._resolve_cik(identifier, user_agent)
         rows = self._load_filings(cik, user_agent)

@@ -66,10 +66,14 @@ class _SliceSource:
         return self._slices[artifact_id]
 
     def calendar(self, *, venue: str, start: Any, end: Any) -> Artifact:
-        raise NotImplementedError("the event engine reads bars only")
+        raise NotImplementedError(
+            "event engine was given another artifact type; pass a bars artifact"
+        )
 
     def universe(self, *, spec: str, as_of: str) -> Artifact:
-        raise NotImplementedError("the event engine reads bars only")
+        raise NotImplementedError(
+            "event engine was given another artifact type; pass a bars artifact"
+        )
 
 
 def _signal(strategy: str, closes: Sequence[float], params: Mapping[str, Any]) -> float:
@@ -97,7 +101,9 @@ def event_backtest(
     if strategy not in _EVENT_STRATEGIES:
         raise ValueError(f"unknown event strategy {strategy!r}")
     if not bars:
-        raise ValueError("event backtest requires at least one bar")
+        raise ValueError(
+            "event backtest received no bars; pass a bars artifact with at least one row"
+        )
     options = dict(params or {})
     model = costs or CostModel()
     execution = ExecutionModel(
@@ -115,7 +121,9 @@ def event_backtest(
         by_instrument[str(row["instrument_id"])][day] = dict(row)
     calendar = sorted(dates)
     if len(calendar) < 2:
-        raise ValueError("event backtest needs at least two bars")
+        raise ValueError(
+            "event backtest needs at least two bars; add more history or use the vector engine"
+        )
     ids = sorted(by_instrument)
 
     history: dict[str, list[float]] = {instrument: [] for instrument in ids}

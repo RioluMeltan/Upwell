@@ -61,7 +61,7 @@ class LakeStore:
         freq: str = "1d",
     ) -> Path:
         if not rows:
-            raise ValueError("no rows to store")
+            raise ValueError("lake store received no rows; pass at least one row to store")
         path = self._path(instrument_id, asset_class, venue, freq)
         pyarrow, parquet = self._arrow()
 
@@ -76,7 +76,9 @@ class LakeStore:
         deduplicated: dict[Any, dict[str, Any]] = {}
         for record in records:
             if "ts" not in record:
-                raise ValueError("bars rows require a 'ts' column")
+                raise ValueError(
+                    "bars row is missing the 'ts' column; include a timestamp for every row"
+                )
             deduplicated[record["ts"]] = record
         ordered = [deduplicated[key] for key in sorted(deduplicated, key=_sort_key)]
         table = pyarrow.Table.from_pylist(ordered)

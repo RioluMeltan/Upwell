@@ -62,7 +62,7 @@ def sweep_grid(
         raise ValueError(f"unknown objective {objective!r}; expected one of sorted(_OBJECTIVES)")
     keys, grid = _grid(param_space, max_trials)
     if not grid:
-        raise ValueError("the parameter grid is empty")
+        raise ValueError("parameter grid is empty; add at least one value for a parameter")
     n_trials = len(grid)
     model = costs or CostModel()
 

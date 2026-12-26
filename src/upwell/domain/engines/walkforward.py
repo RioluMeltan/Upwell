@@ -27,7 +27,7 @@ def _grid(
 ) -> tuple[list[str], list[tuple[Any, ...]]]:
     keys = list(param_space)
     if not keys:
-        raise ValueError("param_space is empty")
+        raise ValueError("parameter grid is empty; provide at least one parameter value")
     values = []
     for key in keys:
         options = list(param_space[key])
@@ -51,12 +51,12 @@ def walkforward_grid(
     freq: str = "1d",
 ) -> WalkforwardOutcome:
     if windows < 2:
-        raise ValueError("walkforward needs at least two windows")
+        raise ValueError("walkforward has fewer than two windows; set windows to at least 2")
     keys, combos = _grid(param_space)
     model = costs or CostModel()
     days = sorted({str(row["ts"])[:10] for row in bars})
     if len(days) < (windows + 1) * 4:
-        raise ValueError("not enough bars for the requested number of windows")
+        raise ValueError("not enough bars for the requested windows; add history or reduce windows")
     # One initial training block, then `windows` out-of-sample blocks.
     segments = windows + 1
     boundaries = [round(index * len(days) / segments) for index in range(segments + 1)]
@@ -148,7 +148,10 @@ def walkforward_grid(
         )
 
     if not stitched_returns:
-        raise ValueError("walkforward produced no out-of-sample windows")
+        raise ValueError(
+            "walkforward produced no out-of-sample periods; "
+            "add history or reduce lookback/window size"
+        )
 
     metrics = summarise(
         stitched_returns,

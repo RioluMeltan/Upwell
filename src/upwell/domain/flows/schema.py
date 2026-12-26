@@ -124,16 +124,18 @@ class FlowGraph:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> FlowGraph:
         if not isinstance(data, Mapping):
-            raise FlowError("flow must be a JSON object")
+            raise FlowError(
+                "flow definition is not a JSON object; pass a mapping with schema and nodes"
+            )
         schema = str(data.get("schema", FLOW_SCHEMA))
         if schema != FLOW_SCHEMA:
             raise FlowError(f"unsupported flow schema {schema!r}; expected {FLOW_SCHEMA!r}")
         name = data.get("name")
         if not isinstance(name, str) or not name.strip():
-            raise FlowError("flow requires a non-empty 'name'")
+            raise FlowError("flow is missing a name; set 'name' to a non-empty flow name")
         raw_nodes = data.get("nodes")
         if not isinstance(raw_nodes, list) or not raw_nodes:
-            raise FlowError("flow requires a non-empty 'nodes' list")
+            raise FlowError("flow has no nodes; add at least one node to 'nodes'")
         nodes: list[FlowNode] = []
         for raw_node in raw_nodes:
             if not isinstance(raw_node, Mapping):
@@ -148,16 +150,16 @@ class FlowGraph:
             nodes.append(FlowNode(id=node_id, type=node_type, config=config))
         raw_edges = data.get("edges") or []
         if not isinstance(raw_edges, list):
-            raise FlowError("flow 'edges' must be a list")
+            raise FlowError("flow edges is not a list; pass a list of edge mappings")
         edges = tuple(_normalise_edge(raw) for raw in raw_edges)
         raw_budget = data.get("budget") or {}
         if not isinstance(raw_budget, Mapping):
-            raise FlowError("flow 'budget' must be an object")
+            raise FlowError("flow budget is not an object; use a mapping of budget limits")
         raw_seed = data.get("seed")
         seed = int(raw_seed) if raw_seed is not None else None
         raw_metadata = data.get("metadata") or {}
         if not isinstance(raw_metadata, Mapping):
-            raise FlowError("flow 'metadata' must be an object")
+            raise FlowError("flow metadata is not an object; pass a mapping of metadata fields")
         return cls(
             name=name.strip(),
             version=str(data.get("version", "0.1.0")),

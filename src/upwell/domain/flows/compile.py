@@ -97,7 +97,10 @@ def _rewrite_args(
         if isinstance(value, str):
             if value == "$previous":
                 if previous_node is None:
-                    raise CompileError("step uses '$previous' but has no previous step")
+                    raise CompileError(
+                        "step references '$previous' as the first step; "
+                        "remove it or add a preceding step"
+                    )
                 return f"$nodes.{previous_node}.artifact"
             if value in known_artifacts:
                 return f"$nodes.{known_artifacts[value]}.artifact"
@@ -190,7 +193,9 @@ def _build_flow(
 ) -> tuple[FlowGraph, list[tuple[str, Mapping[str, Any]]], dict[str, Any]]:
     raw_steps = run.get("steps")
     if not isinstance(raw_steps, list) or not raw_steps:
-        raise CompileError("run has no recorded steps to compile")
+        raise CompileError(
+            "run has no recorded steps; compile a run that recorded tool and backtest steps"
+        )
     steps: list[tuple[str, Mapping[str, Any]]] = []
     for index, raw_step in enumerate(raw_steps):
         if not isinstance(raw_step, Mapping):

@@ -87,7 +87,7 @@ def score_items(
     if model not in {"lexicon", "finbert"}:
         raise ConfigError(f"unknown sentiment model {model!r}; use lexicon or finbert")
     if relevance not in {"none", "llm"}:
-        raise ConfigError("relevance must be 'none' or 'llm'")
+        raise ConfigError("relevance is unknown; choose 'none' or 'llm'")
     cutoff = as_datetime(as_of) if as_of else None
     prompt_hash = hash_value({"model": model, "version": 1, "threshold": threshold})
     pipeline = None
@@ -125,7 +125,9 @@ def _finbert_pipeline() -> Any:
         transformers = require("transformers", extra="sentiment")
     except OptionalDependencyError as exc:
         raise OptionalDependencyError(
-            "transformers", extra="sentiment", hint="Or keep model='lexicon' for offline scoring."
+            'the sentiment extra is missing; install it with `uv tool install "upwell[sentiment]"`',
+            extra="sentiment",
+            hint="Or keep model='lexicon' for offline scoring.",
         ) from exc
     return transformers.pipeline("text-classification", model="ProsusAI/finbert", top_k=None)
 

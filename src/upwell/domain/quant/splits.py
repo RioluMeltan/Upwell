@@ -25,11 +25,11 @@ def purged_kfold(
     overlap the test fold, so it is removed rather than trusted.
     """
     if n_splits < 2:
-        raise ValueError("n_splits must be at least 2")
+        raise ValueError("n_splits is below 2; request at least two splits")
     if n_samples < n_splits:
-        raise ValueError("n_samples must be at least n_splits")
+        raise ValueError("n_samples is smaller than n_splits; provide more samples or fewer splits")
     if horizon < 0 or embargo < 0:
-        raise ValueError("horizon and embargo cannot be negative")
+        raise ValueError("horizon or embargo is negative; pass zero or a positive bar count")
 
     folds: list[Fold] = []
     for fold in range(n_splits):
@@ -51,7 +51,7 @@ def walk_forward_splits(
     """Expanding-window walk-forward: train on the past, test on the next block."""
     block = n_samples // (n_splits + 1)
     if block < 1:
-        raise ValueError("not enough samples for the requested splits")
+        raise ValueError("not enough samples for the requested splits; add data or reduce n_splits")
     for fold in range(1, n_splits + 1):
         train_end = fold * block
         test_end = min(n_samples, train_end + block)

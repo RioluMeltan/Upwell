@@ -186,7 +186,9 @@ def retrieve(
         if _licence_allowed(chunk, blocked_ids, blocked_sources)
     ]
     if not chunks:
-        raise ConfigError("the RAG corpus is empty")
+        raise ConfigError(
+            "RAG corpus has no chunks; run `upwell install corpus --essential` before querying"
+        )
     k = max(1, min(int(k), 10))
     matrix, idf, backend = _load_index(root, chunks)
     query_vec = _hashing_vector(query, idf, matrix.shape[1])

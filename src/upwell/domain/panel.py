@@ -96,11 +96,13 @@ def _normalise_claim_evidence(raw: Any) -> list[str]:
     if raw is None:
         return []
     if isinstance(raw, (str, bytes, bytearray)) or not isinstance(raw, Sequence):
-        raise SchemaError("claim evidence must be a list of artifact ids")
+        raise SchemaError("claim evidence is not a list; pass a list of artifact id strings")
     result: list[str] = []
     for item in raw:
         if not isinstance(item, str) or not item.strip():
-            raise SchemaError("claim evidence entries must be non-empty artifact id strings")
+            raise SchemaError(
+                "claim evidence contains an empty entry; use non-empty artifact id strings"
+            )
         result.append(item.strip())
     return result
 
@@ -109,7 +111,7 @@ def _claim_view(claim: Any) -> dict[str, Any]:
     if isinstance(claim, str):
         return {"statement": claim.strip(), "body": {"statement": claim.strip()}, "evidence": []}
     if not isinstance(claim, Mapping):
-        raise SchemaError("claim must be a record/claim mapping or a statement string")
+        raise SchemaError("claim is not usable; pass a claim mapping or a plain statement string")
     if claim.get("schema") == "upwell.record.v1":
         body_raw = claim.get("body", {})
         body = dict(body_raw) if isinstance(body_raw, Mapping) else {}
@@ -147,9 +149,13 @@ def _normalise_citation(item: Any, allowed: set[str]) -> dict[str, Any]:
         value = item.get("value")
         tier_raw = item.get("tier", 1)
     else:
-        raise SchemaError("evidence citation must be an artifact id or citation mapping")
+        raise SchemaError(
+            "evidence citation is invalid; pass an artifact id string or a citation mapping"
+        )
     if not artifact:
-        raise SchemaError("evidence citation requires a non-empty artifact id")
+        raise SchemaError(
+            "evidence citation is missing an artifact id; provide a non-empty artifact id"
+        )
     if artifact not in allowed:
         raise SchemaError(f"citation artifact {artifact!r} is not in the evidence pool")
     try:
@@ -175,27 +181,36 @@ def validate_argument(
 ) -> dict[str, Any]:
     """Validate one argument; raises :class:`SchemaError` on missing fields."""
     if not isinstance(argument, Mapping):
-        raise SchemaError("argument must be a mapping")
+        raise SchemaError(
+            "argument is not a mapping; "
+            "pass a dict with side, claim, evidence, assumptions and falsifier"
+        )
     expected = _normalise_stance(stance) if stance is not None else None
     actual = _normalise_stance(argument.get("stance"))
     if expected is not None and actual is not None and actual != expected:
-        raise SchemaError("argument stance does not match its side")
+        raise SchemaError(
+            "argument stance does not match its side; align stance with the bull/bear side"
+        )
     final_stance = expected or actual
     if final_stance is None:
         final_stance = _normalise_stance(argument.get("side"))
     if final_stance is None:
-        raise SchemaError("argument requires stance 'for' or 'against'")
+        raise SchemaError("argument has an invalid stance; set stance to 'for' or 'against'")
 
     claim_raw = argument.get("claim") or argument.get("statement")
     if not isinstance(claim_raw, str) or not claim_raw.strip():
-        raise SchemaError("argument requires a non-empty 'claim'")
+        raise SchemaError("argument is missing a claim; set 'claim' to the point being defended")
     claim = claim_raw.strip()
 
     evidence_raw = argument.get("evidence")
     if evidence_raw is None or isinstance(evidence_raw, (str, bytes, bytearray)):
-        raise SchemaError("argument requires a non-empty evidence list of artifact ids")
+        raise SchemaError(
+            "argument is missing evidence; provide a list of artifact ids that support the claim"
+        )
     if not isinstance(evidence_raw, Sequence) or not list(evidence_raw):
-        raise SchemaError("argument requires a non-empty evidence list of artifact ids")
+        raise SchemaError(
+            "argument is missing evidence; provide a list of artifact ids that support the claim"
+        )
     evidence_items = list(evidence_raw)
     if allowed_artifacts is None:
         collected: set[str] = set()
@@ -208,16 +223,22 @@ def validate_argument(
             else:
                 artifact_id = ""
             if not artifact_id:
-                raise SchemaError("argument evidence needs artifact ids")
+                raise SchemaError(
+                    "argument evidence has no artifact ids; "
+                    "cite at least one supporting artifact id"
+                )
             collected.add(artifact_id)
         allowed = collected
     else:
         allowed = set(allowed_artifacts)
     citations = [_normalise_citation(item, allowed) for item in evidence_items]
     if not citations:
-        raise SchemaError("argument requires at least one cited artifact")
+        raise SchemaError("argument cites no artifacts; add at least one evidence artifact id")
     if not any(int(c["tier"]) <= 3 for c in citations):
-        raise SchemaError("argument needs at least one T1-T3 citation that can decide a point")
+        raise SchemaError(
+            "argument has only low-grade citations; "
+            "cite at least one T1-T3 artifact that can decide the point"
+        )
 
     assumptions_raw = argument.get("assumptions")
     if (
@@ -225,18 +246,24 @@ def validate_argument(
         or isinstance(assumptions_raw, (str, bytes, bytearray))
         or not isinstance(assumptions_raw, Sequence)
     ):
-        raise SchemaError("argument requires a non-empty assumptions list")
+        raise SchemaError(
+            "argument is missing assumptions; list the assumptions this argument relies on"
+        )
     assumptions: list[str] = []
     for item in list(assumptions_raw):
         if not isinstance(item, str) or not item.strip():
-            raise SchemaError("assumptions entries must be non-empty strings")
+            raise SchemaError(
+                "an assumption entry is empty; replace each entry with a non-empty sentence"
+            )
         assumptions.append(item.strip())
     if not assumptions:
-        raise SchemaError("argument requires at least one explicit assumption")
+        raise SchemaError("argument states no assumptions; add at least one explicit assumption")
 
     falsifier_raw = argument.get("falsifier")
     if not isinstance(falsifier_raw, str) or not falsifier_raw.strip():
-        raise SchemaError("argument requires a non-empty 'falsifier'")
+        raise SchemaError(
+            "argument is missing a falsifier; state what evidence would disprove this argument"
+        )
     falsifier = falsifier_raw.strip()
 
     result: dict[str, Any] = {
@@ -903,9 +930,9 @@ def debate(
     handled mechanically: the side reports ``no_case_made``.
     """
     if max_rounds < 1:
-        raise SchemaError("max_rounds must be at least 1")
+        raise SchemaError("max_rounds is below 1; allow at least one debate round")
     if max_args_per_side < 1:
-        raise SchemaError("max_args_per_side must be at least 1")
+        raise SchemaError("max_args_per_side is below 1; allow at least one argument per side")
     evidence_fetches = max(0, int(max_evidence_fetches))
 
     view = _claim_view(claim)
@@ -915,7 +942,9 @@ def debate(
     if evidence_pool is not None:
         for item in evidence_pool:
             if not isinstance(item, str) or not item.strip():
-                raise SchemaError("evidence_pool entries must be non-empty artifact ids")
+                raise SchemaError(
+                    "evidence_pool contains an empty entry; use non-empty artifact id strings"
+                )
             if item.strip() not in claim_evidence and item.strip() not in extra_pool:
                 extra_pool.append(item.strip())
     if evidence_fetches:
@@ -924,7 +953,7 @@ def debate(
     allowed = set(pool)
 
     if not statement:
-        raise SchemaError("panel requires a claim with a statement")
+        raise SchemaError("panel has no claim statement; provide a claim mapping or statement")
     if panel_id is None:
         digest = hash_value({"statement": statement, "evidence": pool})
         panel_id = f"panel_{digest[:10]}"
@@ -952,7 +981,7 @@ def debate(
         ignored_scores: list[str] = []
     else:
         if model is None:
-            raise ConfigError("panel requires an injected model callable")
+            raise ConfigError("panel has no model callable; inject a model when calling the panel")
         base_request: dict[str, Any] = {
             "panel_id": panel_id,
             "claim": {
