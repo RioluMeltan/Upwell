@@ -6,7 +6,7 @@ than asking a bag of vendor tools for opinions.
 
 MIT. `uv`-installable. No account, no telemetry.
 
-**Status:** 1.0.1. Phases 1-4 ship: substrate + demo + CLI/TUI + agent graph, honest evaluation
+**Status:** 1.0.2. Phases 1-4 ship: substrate + demo + CLI/TUI + agent graph, honest evaluation
 (sweep, walkforward, event engine, leakage probes, null models, limits), text
 (news/web/social, sentiment with publication lag, cited knowledge retrieval), and the harness
 layer (records, memory register, adversarial panel, flows, skills runtime, telemetry, paper
@@ -278,7 +278,7 @@ See `CONTRIBUTING.md` for dev setup, architecture rules and how to add a tool.
 
 ## Publishing
 
-Pushing a `v*` tag (e.g. `v1.0.1`) runs two workflows using trusted publishing
+Pushing a `v*` tag (e.g. `v1.0.2`) runs two workflows using trusted publishing
 (OIDC, `environment: pypi`) with no stored tokens:
 
 - `.github/workflows/publish.yml` runs lint, format, types, tests and the offline
