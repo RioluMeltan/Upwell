@@ -6,7 +6,7 @@ than asking a bag of vendor tools for opinions.
 
 MIT. `uv`-installable. No account, no telemetry.
 
-**Status:** 1.0.0. Phases 1-4 ship: substrate + demo + CLI/TUI + agent graph, honest evaluation
+**Status:** 1.0.1. Phases 1-4 ship: substrate + demo + CLI/TUI + agent graph, honest evaluation
 (sweep, walkforward, event engine, leakage probes, null models, limits), text
 (news/web/social, sentiment with publication lag, cited knowledge retrieval), and the harness
 layer (records, memory register, adversarial panel, flows, skills runtime, telemetry, paper
@@ -246,8 +246,8 @@ fastembed` (bge-small, ONNX) swaps in a semantic retriever behind the same contr
 
 The rolling mean/std kernel is optional and never required for correctness: without it, Upwell
 uses the numpy implementation. Install the separate `upwell-kernels` distribution with
-`uv tool install "upwell[kernels]"` (or `uv sync --extra kernels` in a checkout). As of 1.0.0 the
-published prebuilt wheel is Linux-only; on macOS/Windows build it locally with
+`uv tool install "upwell[kernels]"` (or `uv sync --extra kernels` in a checkout). As of the 1.0
+release the published prebuilt wheel is Linux-only; on macOS/Windows build it locally with
 `python scripts/build_kernels.py` (requires Rust + maturin), or use the numpy fallback.
 
 `upwell bench` reports the active `kernel_path`, `python_ms`, `numpy_ms`, optional `rust_ms`, and
@@ -278,7 +278,7 @@ See `CONTRIBUTING.md` for dev setup, architecture rules and how to add a tool.
 
 ## Publishing
 
-Pushing a `v*` tag (e.g. `v1.0.0`) runs two workflows using trusted publishing
+Pushing a `v*` tag (e.g. `v1.0.1`) runs two workflows using trusted publishing
 (OIDC, `environment: pypi`) with no stored tokens:
 
 - `.github/workflows/publish.yml` runs lint, format, types, tests and the offline
