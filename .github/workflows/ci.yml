@@ -55,4 +55,6 @@ jobs:
         shell: bash
         run: python -m pip install --force-reinstall --no-deps dist/kernels/upwell_kernels-*.whl
       - name: Parity tests
+        env:
+          PYTHONPATH: src
         run: python -m pytest tests/domain/quant/test_kernels.py -q

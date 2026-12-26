@@ -48,7 +48,9 @@ def _sharpe_stats(total: float, total_sq: float, count: int) -> float | None:
         return None
     mean = total / count
     variance = (total_sq - count * mean * mean) / (count - 1)
-    if variance <= 0.0 or not math.isfinite(variance):
+    scale = abs(total_sq) / count
+    tolerance = 1e-12 * scale
+    if variance <= tolerance or not math.isfinite(variance):
         return None
     return mean / math.sqrt(variance)
 
