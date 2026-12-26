@@ -185,7 +185,7 @@ class EdgarSource:
             try:
                 require("pyarrow", extra="data")
                 parquet = require("pyarrow.parquet", extra="data")
-                table = parquet.read_table(cache_path)
+                table = parquet.read_table(cache_path, use_threads=False)
                 return [dict(row) for row in table.to_pylist()]
             except Exception:
                 pass

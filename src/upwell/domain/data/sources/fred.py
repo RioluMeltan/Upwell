@@ -99,7 +99,7 @@ class FredSource:
         try:
             require("pyarrow", extra="data")
             parquet = require("pyarrow.parquet", extra="data")
-            table = parquet.read_table(path)
+            table = parquet.read_table(path, use_threads=False)
             rows = [dict(row) for row in table.to_pylist()]
             metadata = json.loads(meta_path.read_text(encoding="utf-8"))
             if not isinstance(metadata, dict):

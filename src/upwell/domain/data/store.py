@@ -67,7 +67,7 @@ class LakeStore:
 
         incoming = pyarrow.Table.from_pylist(list(rows))
         if path.exists():
-            existing = parquet.read_table(path)
+            existing = parquet.read_table(path, use_threads=False)
             table = pyarrow.concat_tables([existing, incoming], promote_options="default")
         else:
             table = incoming
@@ -105,7 +105,7 @@ class LakeStore:
         if not path.exists():
             return None
         _, parquet = self._arrow()
-        return parquet.read_table(path)
+        return parquet.read_table(path, use_threads=False)
 
     def coverage(
         self,

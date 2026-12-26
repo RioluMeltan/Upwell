@@ -51,5 +51,5 @@ def read_table_rows(
     parquet = require("pyarrow.parquet", extra="data")
     artifact = artifact_or_id if isinstance(artifact_or_id, Artifact) else store.get(artifact_or_id)
     payload = store.read_bytes(artifact.id)
-    table = parquet.read_table(pyarrow.BufferReader(payload))
+    table = parquet.read_table(pyarrow.BufferReader(payload), use_threads=False)
     return list(table.to_pylist())
