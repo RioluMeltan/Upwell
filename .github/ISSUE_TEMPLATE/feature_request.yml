@@ -1,0 +1,46 @@
+name: Feature request
+description: A new tool, source, engine, skill or workspace
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: gap
+    attributes:
+      label: What is missing today
+      description: What you tried to do, and where the harness stopped you.
+      placeholder: |
+        I want to evaluate a factor on a custom panel, but `factor_eval` requires ...
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Which layer does this touch
+      options:
+        - L0 harness verbs (exec, artifact, limits, delegate, skill, memory, debate, flow, stats)
+        - L1 data (bars, calendar, universe, macro, filings, news, web_fetch, social, knowledge)
+        - L2 text (sentiment)
+        - L3 models (fit, predict, forecast)
+        - L4 evaluation (backtest, sweep, walkforward, leakage_check)
+        - L5 portfolio (factors, factor_eval, optimize, rebalance, risk, monte_carlo, order, account)
+        - TUI / workspace
+        - skills, prompts or docs
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested interface
+      description: A signature, a flag, or a sketch — whatever you have.
+  - type: textarea
+    id: verification
+    attributes:
+      label: How it could be verified
+      description: A deterministic check or test that would show the feature works.
+  - type: checkboxes
+    id: cost
+    attributes:
+      label: Cost
+      options:
+        - label: Needs a key or network access
+        - label: Needs a new optional extra
+        - label: Would change an existing signature or result schema

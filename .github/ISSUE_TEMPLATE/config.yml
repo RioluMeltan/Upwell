@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/RioluMeltan/Upwell/discussions
+    about: Ask about the design or how to do something — not a bug.
+  - name: Report a vulnerability
+    url: https://github.com/RioluMeltan/Upwell/security/advisories/new
+    about: Private report. Do not open a public issue for a security bug.

@@ -1,0 +1,74 @@
+name: Bug report
+description: A crash, a wrong number, or a UI defect
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A number that will not replay is the most serious kind of bug here — please include the run id.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran, in order, and what came back.
+      placeholder: |
+        upwell demo
+        upwell sweep --data <bars-id> --strategy momentum --params '{"window": [5, 10, 20]}'
+        → the Sharpe changed after re-running the same command
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: upwell --version
+      placeholder: Upwell 1.0.2
+    validations:
+      required: true
+  - type: input
+    id: install
+    attributes:
+      label: How it was installed
+      placeholder: uv tool install "upwell[data,tui]"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `upwell doctor`
+      description: One command; it names the Python version and every extra that is or is not installed.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: run-id
+    attributes:
+      label: Run id (if the bug is about a number)
+      placeholder: run_xxxxxxxx
+  - type: textarea
+    id: repro
+    attributes:
+      label: Output of `upwell repro <run_id>`
+      description: MATCH, MISMATCH, or the first differing hash. A MISMATCH is a harness bug.
+      render: text
+  - type: input
+    id: platform
+    attributes:
+      label: OS, Python version, terminal size (TUI issues)
+      placeholder: Windows 11, Python 3.12, 160x48
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I can reproduce this on the current release (1.0.2)
+          required: true
+        - label: This is not a security issue — those go through SECURITY.md
+          required: true
